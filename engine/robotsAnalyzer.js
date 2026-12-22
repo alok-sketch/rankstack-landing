@@ -74,7 +74,7 @@ export async function analyzeRobots(pageUrl) {
         'User-Agent': 'RankStackAuditBot/1.0 (+https://rankstack.screamingpancakes.online)',
         Accept: 'text/plain,*/*',
       },
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(3500),
     });
 
     if (!res.ok) {

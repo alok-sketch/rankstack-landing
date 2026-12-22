@@ -1,8 +1,14 @@
 import crypto from 'node:crypto';
+import { analyzeGscData } from './gscAnalyzer.js';
 
 function avg(nums) {
   if (!nums.length) return 0;
   return Math.round(nums.reduce((a, b) => a + b, 0) / nums.length);
+}
+
+function stripInternalFields(page) {
+  const { _bodyTextLower, ...rest } = page;
+  return rest;
 }
 
 function buildRecommendedRobots(origin) {
@@ -116,17 +122,38 @@ function buildMarkdownExport(audit) {
     ``,
     `## Prioritised Checks & Fixes`,
     ``,
-    `| Priority | Category | Check | Your Page | Competitors | Fix Guidance |`,
-    `|---|---|---|---|---|---|`,
+    `| Priority | Confidence | Category | Check | Your Page | Competitors | Fix Guidance |`,
+    `|---|---|---|---|---|---|---|`,
     ...audit.checks.map(
       (c) =>
-        `| ${c.priority} | ${c.category} | ${c.check} | ${c.yourValue} | ${c.competitorValue} | ${c.fixGuidance} |`
+        `| ${c.priority} | ${c.confidence} | ${c.category} | ${c.check} | ${c.yourValue} | ${c.competitorValue} | ${c.fixGuidance} |`
     ),
   ];
+
+  if (audit.gsc?.strikingDistance?.length) {
+    lines.push(
+      ``,
+      `## Search Console Striking-Distance Wins (Positions 5–20)`,
+      ``,
+      `| Query | Impressions | Clicks | CTR | Position | Missing From |`,
+      `|---|---:|---:|---:|---:|---|`,
+      ...audit.gsc.strikingDistance.map(
+        (q) =>
+          `| ${q.query} | ${q.impressions} | ${q.clicks} | ${q.ctr}% | ${q.position} | ${
+            q.missingFrom.length ? q.missingFrom.join(', ') : 'Covered'
+          } |`
+      )
+    );
+  }
+
   return lines.join('\n');
 }
 
-export function buildGapReport(yourPage, competitors) {
+export function buildGapReport(rawYourPage, rawCompetitors, gscInput = null) {
+  const gsc = gscInput ? analyzeGscData(gscInput, rawYourPage) : null;
+  const yourPage = stripInternalFields(rawYourPage);
+  const competitors = rawCompetitors.map(stripInternalFields);
+
   const compWordAvg = avg(competitors.map((c) => c.structure.wordCount));
   const compH2Avg = avg(competitors.map((c) => c.structure.h2Count));
   const compQuestionAvg = avg(competitors.map((c) => c.structure.questionHeadings));
@@ -146,7 +173,16 @@ export function buildGapReport(yourPage, competitors) {
 
   const checks = [];
 
-  const addCheck = ({ category, check, yourValue, competitorValue, passed, priorityIfGap, fixGuidance }) => {
+  const addCheck = ({
+    category,
+    check,
+    yourValue,
+    competitorValue,
+    passed,
+    priorityIfGap,
+    confidence,
+    fixGuidance,
+  }) => {
     checks.push({
       id: `${category}-${check}`.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       category,
@@ -155,11 +191,109 @@ export function buildGapReport(yourPage, competitors) {
       competitorValue,
       status: passed ? 'pass' : 'gap',
       priority: passed ? 'Passed' : priorityIfGap,
+      confidence, // 'verified' | 'likely' | 'experiment'
       fixGuidance: passed ? 'Looks solid — maintain current signal.' : fixGuidance,
     });
   };
 
-  // 1. Structure
+  // 1. Indexing & Rendering (verified technical faults)
+  addCheck({
+    category: 'Technical & Bots',
+    check: 'Indexability (no noindex directive)',
+    yourValue: yourPage.technical.hasNoindex
+      ? `Blocked (${yourPage.technical.robotsDirectives})`
+      : 'Indexable (no noindex)',
+    competitorValue: competitors.every((c) => !c.technical.hasNoindex)
+      ? 'Indexable'
+      : 'Some restricted',
+    passed: !yourPage.technical.hasNoindex,
+    priorityIfGap: 'High',
+    confidence: 'verified',
+    fixGuidance: `Remove noindex from meta robots or X-Robots-Tag (${yourPage.technical.robotsDirectives}) so search engines can index this page.`,
+  });
+
+  const cStatus = yourPage.metadata.canonicalStatus;
+  addCheck({
+    category: 'Metadata',
+    check: 'Canonical URL matches page URL',
+    yourValue:
+      cStatus === 'self'
+        ? 'Self-referencing canonical'
+        : cStatus === 'mismatch'
+          ? `Wrong canonical -> ${yourPage.metadata.canonical}`
+          : cStatus === 'duplicate'
+            ? `Duplicate canonical tags (${yourPage.metadata.canonicalCount})`
+            : 'Missing canonical link',
+    competitorValue: competitors.every((c) => c.metadata.canonicalStatus === 'self')
+      ? 'Self-referencing canonical'
+      : 'Mixed canonicals',
+    passed: cStatus === 'self',
+    priorityIfGap: cStatus === 'mismatch' || cStatus === 'duplicate' ? 'High' : 'Medium',
+    confidence: 'verified',
+    fixGuidance:
+      cStatus === 'mismatch'
+        ? `Canonical points to ${yourPage.metadata.canonical}${
+            yourPage.metadata.canonicalTargetStatus
+              ? ` (HTTP ${yourPage.metadata.canonicalTargetStatus})`
+              : ''
+          } instead of ${yourPage.finalUrl}. Update <link rel="canonical"> to self-reference.`
+        : cStatus === 'duplicate'
+          ? 'Remove duplicate <link rel="canonical"> tags so only one self-referencing canonical remains.'
+          : `Add <link rel="canonical" href="${yourPage.finalUrl}"> in your document head.`,
+  });
+
+  const broken = yourPage.technical.linkHealth?.brokenLinks || [];
+  const checkedLinksCount = yourPage.technical.linkHealth?.checkedCount || 0;
+  addCheck({
+    category: 'Technical & Bots',
+    check: 'No broken links on page',
+    yourValue:
+      checkedLinksCount === 0
+        ? 'No HTTP links checked'
+        : broken.length === 0
+          ? `${checkedLinksCount} links checked — 0 broken`
+          : `${broken.length} broken of ${checkedLinksCount} checked`,
+    competitorValue: 'Checked on your page',
+    passed: broken.length === 0,
+    priorityIfGap: 'High',
+    confidence: 'verified',
+    fixGuidance: broken.length
+      ? `Fix or remove broken links: ${broken
+          .slice(0, 3)
+          .map((b) => `${b.url} (${b.error})`)
+          .join('; ')}.`
+      : 'All checked links returned valid responses.',
+  });
+
+  addCheck({
+    category: 'Technical & Bots',
+    check: 'Core content in initial raw HTML (SSR vs JS-only)',
+    yourValue: yourPage.technical.ssrRendered
+      ? `SSR HTML (${yourPage.structure.wordCount} words)`
+      : 'JS shell / thin raw HTML',
+    competitorValue: competitors.every((c) => c.technical.ssrRendered) ? 'SSR HTML' : 'Mixed',
+    passed: yourPage.technical.ssrRendered,
+    priorityIfGap: 'High',
+    confidence: 'verified',
+    fixGuidance:
+      'Pre-render or server-render critical page copy into initial HTML so search and AI bots do not miss JavaScript-only content.',
+  });
+
+  addCheck({
+    category: 'Technical & Bots',
+    check: 'AI search bots allowed (OAI-SearchBot, Claude-SearchBot, PerplexityBot)',
+    yourValue:
+      searchBotsBlocked.length === 0
+        ? 'All search bots allowed'
+        : `Blocked: ${searchBotsBlocked.map((b) => b.bot).join(', ')}`,
+    competitorValue: compSearchBotsOk ? 'All search bots allowed' : 'Some restricted',
+    passed: searchBotsBlocked.length === 0,
+    priorityIfGap: 'High',
+    confidence: 'verified',
+    fixGuidance: `Unblock ${searchBotsBlocked.map((b) => b.bot).join(', ')} in robots.txt so AI search engines can cite your page.`,
+  });
+
+  // 2. Structure
   addCheck({
     category: 'Structure',
     check: 'Single descriptive H1 tag',
@@ -170,6 +304,7 @@ export function buildGapReport(yourPage, competitors) {
     competitorValue: `${competitors.map((c) => c.structure.h1Count).join(' / ')} H1`,
     passed: yourPage.structure.h1Count === 1 && yourPage.structure.h1Text.length >= 10,
     priorityIfGap: 'High',
+    confidence: 'verified',
     fixGuidance:
       yourPage.structure.h1Count === 0
         ? 'Add one clear descriptive H1 matching primary buyer intent.'
@@ -183,6 +318,7 @@ export function buildGapReport(yourPage, competitors) {
     competitorValue: `Avg ${compH2Avg} H2 sections`,
     passed: yourPage.structure.h2Count >= Math.max(3, Math.floor(compH2Avg * 0.7)),
     priorityIfGap: 'Medium',
+    confidence: 'likely',
     fixGuidance: `Expand your page into clear topical H2 sections (competitors average ${compH2Avg}).`,
   });
 
@@ -193,10 +329,11 @@ export function buildGapReport(yourPage, competitors) {
     competitorValue: `Avg ${compWordAvg} words`,
     passed: yourPage.structure.wordCount >= Math.max(250, Math.floor(compWordAvg * 0.65)),
     priorityIfGap: yourPage.structure.wordCount < 250 ? 'High' : 'Medium',
+    confidence: 'likely',
     fixGuidance: `Close the depth gap by adding concrete explanations, examples, or specs (competitors average ${compWordAvg} words).`,
   });
 
-  // 2. Metadata
+  // 3. Metadata
   const titleLen = yourPage.metadata.titleLength;
   addCheck({
     category: 'Metadata',
@@ -205,6 +342,7 @@ export function buildGapReport(yourPage, competitors) {
     competitorValue: `Avg ${avg(competitors.map((c) => c.metadata.titleLength))} chars`,
     passed: titleLen >= 30 && titleLen <= 65,
     priorityIfGap: titleLen === 0 ? 'High' : 'Medium',
+    confidence: titleLen === 0 ? 'verified' : 'likely',
     fixGuidance: 'Write a concise 35–60 character <title> targeting your core topic upfront.',
   });
 
@@ -216,26 +354,8 @@ export function buildGapReport(yourPage, competitors) {
     competitorValue: `Avg ${avg(competitors.map((c) => c.metadata.metaDescriptionLength))} chars`,
     passed: descLen >= 70 && descLen <= 165,
     priorityIfGap: 'Medium',
+    confidence: descLen === 0 ? 'verified' : 'likely',
     fixGuidance: 'Add a compelling 110–155 character meta description summarising value and proof.',
-  });
-
-  addCheck({
-    category: 'Metadata',
-    check: 'Canonical URL & indexability',
-    yourValue:
-      yourPage.metadata.canonical && !yourPage.technical.blockedByRobotsHeader
-        ? 'Canonical set, indexable'
-        : yourPage.technical.blockedByRobotsHeader
-          ? 'Blocked (noindex detected)'
-          : 'Missing canonical link',
-    competitorValue: competitors.every((c) => Boolean(c.metadata.canonical))
-      ? 'Canonical set'
-      : 'Mixed canonicals',
-    passed: Boolean(yourPage.metadata.canonical) && !yourPage.technical.blockedByRobotsHeader,
-    priorityIfGap: yourPage.technical.blockedByRobotsHeader ? 'High' : 'Medium',
-    fixGuidance: yourPage.technical.blockedByRobotsHeader
-      ? 'Remove noindex directives from meta robots or X-Robots-Tag headers.'
-      : 'Add <link rel="canonical" href="..."> pointing to this page URL.',
   });
 
   addCheck({
@@ -248,22 +368,33 @@ export function buildGapReport(yourPage, competitors) {
           ? 'og:image missing'
           : 'Incomplete OG tags',
     competitorValue: compHasOg ? 'Complete OG tags' : 'Partial OG tags',
-    passed: Boolean(yourPage.metadata.ogTitle && yourPage.metadata.ogDescription && yourPage.metadata.ogImage),
+    passed: Boolean(
+      yourPage.metadata.ogTitle && yourPage.metadata.ogDescription && yourPage.metadata.ogImage
+    ),
     priorityIfGap: 'Low',
+    confidence: 'likely',
     fixGuidance: 'Add og:title, og:description, and a 1200×630 og:image for clean link cards.',
   });
 
-  // 3. Structured Data
+  // 4. Structured Data
   addCheck({
     category: 'Structured Data',
     check: 'JSON-LD schema types coverage',
     yourValue: yourPage.schema.types.length ? yourPage.schema.types.join(', ') : 'None detected',
     competitorValue: compSchemaUnion.length ? compSchemaUnion.join(', ') : 'None detected',
-    passed: yourPage.schema.types.length > 0 && missingSchemaTypes.length === 0,
-    priorityIfGap: missingSchemaTypes.length > 0 ? 'High' : 'Medium',
-    fixGuidance: missingSchemaTypes.length
-      ? `Add missing JSON-LD schema types competitors use: ${missingSchemaTypes.join(', ')}.`
-      : 'Add valid Organization and Product/SoftwareApplication JSON-LD schema.',
+    passed:
+      yourPage.schema.invalidBlocks === 0 &&
+      yourPage.schema.types.length > 0 &&
+      missingSchemaTypes.length === 0,
+    priorityIfGap:
+      yourPage.schema.invalidBlocks > 0 || missingSchemaTypes.length > 0 ? 'High' : 'Medium',
+    confidence: yourPage.schema.invalidBlocks > 0 ? 'verified' : 'likely',
+    fixGuidance:
+      yourPage.schema.invalidBlocks > 0
+        ? `Fix ${yourPage.schema.invalidBlocks} invalid JSON-LD block(s) detected on your page.`
+        : missingSchemaTypes.length
+          ? `Add missing JSON-LD schema types competitors use: ${missingSchemaTypes.join(', ')}.`
+          : 'Add valid Organization and Product/SoftwareApplication JSON-LD schema.',
   });
 
   addCheck({
@@ -275,10 +406,11 @@ export function buildGapReport(yourPage, competitors) {
     competitorValue: compHasFaq ? 'Present on competitor' : 'Not detected',
     passed: yourPage.schema.types.includes('FAQPage') || !compHasFaq,
     priorityIfGap: 'High',
+    confidence: 'likely',
     fixGuidance: 'Add FAQPage JSON-LD schema matching real visible buyer FAQs on the page.',
   });
 
-  // 4. AI & GEO Clarity
+  // 5. AI & GEO Clarity (experimental tactics)
   addCheck({
     category: 'AI & GEO',
     check: 'Direct-answer lead summary',
@@ -288,7 +420,9 @@ export function buildGapReport(yourPage, competitors) {
     competitorValue: compHasLead ? 'Clear lead summary' : 'Varies',
     passed: yourPage.structure.hasDirectAnswerLead,
     priorityIfGap: 'High',
-    fixGuidance: 'Place a crisp 2–3 sentence direct answer immediately below your H1 so AI engines can quote it.',
+    confidence: 'experiment',
+    fixGuidance:
+      'Place a crisp 2–3 sentence direct answer immediately below your H1 so AI engines can quote it.',
   });
 
   addCheck({
@@ -298,7 +432,9 @@ export function buildGapReport(yourPage, competitors) {
     competitorValue: `Avg ${compQuestionAvg} question headings`,
     passed: yourPage.structure.questionHeadings >= Math.max(1, compQuestionAvg),
     priorityIfGap: 'Medium',
-    fixGuidance: 'Frame key H2/H3 sections around customer follow-up questions (How, What, Why, Pricing).',
+    confidence: 'experiment',
+    fixGuidance:
+      'Frame key H2/H3 sections around customer follow-up questions (How, What, Why, Pricing).',
   });
 
   addCheck({
@@ -310,34 +446,28 @@ export function buildGapReport(yourPage, competitors) {
       (compTableMax === 0 || yourPage.structure.tableCount > 0) &&
       yourPage.structure.listCount >= Math.max(1, Math.floor(compListAvg * 0.6)),
     priorityIfGap: compTableMax > 0 && yourPage.structure.tableCount === 0 ? 'High' : 'Medium',
-    fixGuidance: 'Use real HTML <table> comparisons and scannable bullet lists instead of dense prose blocks.',
+    confidence: 'experiment',
+    fixGuidance:
+      'Use real HTML <table> comparisons and scannable bullet lists instead of dense prose blocks.',
   });
 
-  // 5. Technical & Bot Access
-  addCheck({
-    category: 'Technical & Bots',
-    check: 'Core content in initial raw HTML (SSR)',
-    yourValue: yourPage.technical.ssrRendered
-      ? `SSR HTML (${yourPage.structure.wordCount} words)`
-      : 'JS shell / thin raw HTML',
-    competitorValue: competitors.every((c) => c.technical.ssrRendered) ? 'SSR HTML' : 'Mixed',
-    passed: yourPage.technical.ssrRendered,
-    priorityIfGap: 'High',
-    fixGuidance: 'Pre-render or server-render critical page copy into initial HTML so search and AI bots do not miss it.',
-  });
-
-  addCheck({
-    category: 'Technical & Bots',
-    check: 'AI search bots allowed (OAI-SearchBot, Claude-SearchBot, PerplexityBot)',
-    yourValue:
-      searchBotsBlocked.length === 0
-        ? 'All search bots allowed'
-        : `Blocked: ${searchBotsBlocked.map((b) => b.bot).join(', ')}`,
-    competitorValue: compSearchBotsOk ? 'All search bots allowed' : 'Some restricted',
-    passed: searchBotsBlocked.length === 0,
-    priorityIfGap: 'High',
-    fixGuidance: `Unblock ${searchBotsBlocked.map((b) => b.bot).join(', ')} in robots.txt so AI search engines can cite your page.`,
-  });
+  // 6. Optional Search Console Striking-Distance Wins (verified from user data)
+  if (gsc && gsc.strikingDistance.length > 0) {
+    const uncoveredWins = gsc.strikingDistance.filter((q) => !q.inTitle || !q.inH1 || !q.inHeadings);
+    const topWin = uncoveredWins[0] || gsc.strikingDistance[0];
+    addCheck({
+      category: 'Search Console',
+      check: 'Striking-distance queries (positions 5–20) covered on page',
+      yourValue: `${gsc.strikingDistance.length} pos 5–20 queries (${uncoveredWins.length} missing from headings/title)`,
+      competitorValue: 'Your real GSC data',
+      passed: uncoveredWins.length === 0,
+      priorityIfGap: 'High',
+      confidence: 'verified',
+      fixGuidance: uncoveredWins.length
+        ? `Target "${topWin.query}" (${topWin.impressions.toLocaleString()} impressions at pos ${topWin.position}) — missing from ${topWin.missingFrom.join(', ')}.`
+        : 'All top striking-distance GSC queries appear in your title and headings.',
+    });
+  }
 
   // Sort checks: High -> Medium -> Low -> Passed
   const rankOrder = { High: 0, Medium: 1, Low: 2, Passed: 3 };
@@ -372,7 +502,7 @@ export function buildGapReport(yourPage, competitors) {
         let s = 0;
         if (c.metadata.titleLength >= 30 && c.metadata.titleLength <= 65) s += 25;
         if (c.metadata.metaDescriptionLength >= 70 && c.metadata.metaDescriptionLength <= 165) s += 25;
-        if (c.metadata.canonical) s += 25;
+        if (c.metadata.canonicalStatus === 'self') s += 25;
         if (c.metadata.ogTitle && c.metadata.ogImage) s += 25;
         return s;
       }),
@@ -403,8 +533,9 @@ export function buildGapReport(yourPage, competitors) {
       yours: scoreCategory('Technical & Bots'),
       competitor: scoreCompetitorPillar((c) => {
         let s = 0;
-        if (c.technical.ssrRendered) s += 50;
-        if (c.technical.robots.searchBots.every((b) => b.allowed)) s += 50;
+        if (!c.technical.hasNoindex) s += 25;
+        if (c.technical.ssrRendered) s += 40;
+        if (c.technical.robots.searchBots.every((b) => b.allowed)) s += 35;
         return s;
       }),
     },
@@ -420,6 +551,7 @@ export function buildGapReport(yourPage, competitors) {
     createdAt: new Date().toISOString(),
     yourPage,
     competitors,
+    gsc,
     scores: {
       overallParity,
       competitorOverall,
@@ -432,6 +564,11 @@ export function buildGapReport(yourPage, competitors) {
       highPriorityCount: checks.filter((c) => c.priority === 'High').length,
       mediumPriorityCount: checks.filter((c) => c.priority === 'Medium').length,
       missingSchemaTypes,
+      confidenceCounts: {
+        verified: checks.filter((c) => c.confidence === 'verified').length,
+        likely: checks.filter((c) => c.confidence === 'likely').length,
+        experiment: checks.filter((c) => c.confidence === 'experiment').length,
+      },
     },
     checks,
     assets: {
@@ -443,4 +580,3 @@ export function buildGapReport(yourPage, competitors) {
   audit.assets.markdownReport = buildMarkdownExport(audit);
   return audit;
 }
-

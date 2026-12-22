@@ -7,16 +7,19 @@ import {
   Copy,
   Download,
   FileCode2,
+  FileSpreadsheet,
   Layers,
   LayoutGrid,
+  Link2Off,
   Table2,
 } from 'lucide-react';
 
 const TABS = [
   { id: 'overview', label: 'Overview & Fixes', icon: LayoutGrid },
   { id: 'matrix', label: 'Gap Matrix', icon: Table2 },
+  { id: 'gsc', label: 'Search Console (5–20)', icon: FileSpreadsheet },
   { id: 'structure', label: 'Structure Diff', icon: Layers },
-  { id: 'bots', label: 'AI Bots & Tech', icon: Bot },
+  { id: 'bots', label: 'Indexing, Bots & Tech', icon: Bot },
   { id: 'assets', label: 'Deployable Assets', icon: FileCode2 },
 ];
 
@@ -33,6 +36,34 @@ function PriorityBadge({ status, label }) {
     <span className="inline-flex items-center gap-1 rounded-full bg-[#FFFBEB] px-2.5 py-0.5 text-xs font-semibold text-[#B45309]">
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
       {label}
+    </span>
+  );
+}
+
+function ConfidenceBadge({ confidence }) {
+  const styles = {
+    verified: 'bg-[#ECFDF5] text-[#047857] border-[#047857]/20',
+    likely: 'bg-[#FFF3EB] text-[#18181B] border-[#EE8137]/30',
+    experiment: 'bg-[#FFFBEB] text-[#B45309] border-[#B45309]/25',
+  };
+  const labels = {
+    verified: 'Verified',
+    likely: 'Likely',
+    experiment: 'Experiment',
+  };
+  const key = styles[confidence] ? confidence : 'likely';
+  return (
+    <span
+      title={
+        key === 'verified'
+          ? 'Measured technical fault or real user/GSC data'
+          : key === 'likely'
+            ? 'Pattern present on competitors'
+            : 'Emerging GEO / AI citation tactic'
+      }
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${styles[key]}`}
+    >
+      {labels[key]}
     </span>
   );
 }
@@ -158,6 +189,15 @@ function PageSnapshotCard({ title, page, accent = false }) {
 
 function RobotsColumn({ label, page, highlight = false }) {
   const { robots } = page.technical;
+  const canonicalLabel =
+    page.metadata.canonicalStatus === 'self'
+      ? 'Self-referencing'
+      : page.metadata.canonicalStatus === 'mismatch'
+        ? `Mismatch (${page.metadata.canonical})`
+        : page.metadata.canonicalStatus === 'duplicate'
+          ? `Duplicate (${page.metadata.canonicalCount})`
+          : 'Missing';
+
   return (
     <div
       className={`rounded-2xl border bg-white p-5 sm:p-6 ${
@@ -176,24 +216,28 @@ function RobotsColumn({ label, page, highlight = false }) {
         </span>
       </div>
 
-      {/* Technical summary */}
-      <div className="mt-4 grid grid-cols-2 gap-2 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3 text-xs">
+      {/* Indexing & Rendering Diagnostics */}
+      <div className="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3 text-xs sm:grid-cols-2">
         <div>
           <span className="text-[#52525B]">Raw HTML:</span>{' '}
-          <strong className="text-[#18181B]">
-            {page.technical.ssrRendered ? 'SSR Ready' : 'JS Shell'}
-          </strong>
-        </div>
-        <div>
-          <span className="text-[#52525B]">Canonical:</span>{' '}
-          <strong className="text-[#18181B]">
-            {page.metadata.canonical ? 'Present' : 'Missing'}
+          <strong className={page.technical.ssrRendered ? 'text-[#047857]' : 'text-[#B45309]'}>
+            {page.technical.ssrRendered ? 'SSR Ready' : 'JS Shell / Thin'}
           </strong>
         </div>
         <div>
           <span className="text-[#52525B]">Indexable:</span>{' '}
-          <strong className="text-[#18181B]">
-            {page.technical.blockedByRobotsHeader ? 'Noindex' : 'Yes'}
+          <strong className={page.technical.hasNoindex ? 'text-[#B45309]' : 'text-[#047857]'}>
+            {page.technical.hasNoindex ? 'Blocked (noindex)' : 'Yes'}
+          </strong>
+        </div>
+        <div className="sm:col-span-2">
+          <span className="text-[#52525B]">Canonical:</span>{' '}
+          <strong
+            className={`break-all ${
+              page.metadata.canonicalStatus === 'self' ? 'text-[#047857]' : 'text-[#B45309]'
+            }`}
+          >
+            {canonicalLabel}
           </strong>
         </div>
         <div>
@@ -201,6 +245,10 @@ function RobotsColumn({ label, page, highlight = false }) {
           <strong className="text-[#18181B]">
             {robots.hasSitemapDirective ? 'Declared' : 'Missing'}
           </strong>
+        </div>
+        <div>
+          <span className="text-[#52525B]">Script bundles:</span>{' '}
+          <strong className="font-mono text-[#18181B]">{page.technical.scriptTagCount ?? 0}</strong>
         </div>
       </div>
 
@@ -257,15 +305,17 @@ function RobotsColumn({ label, page, highlight = false }) {
 export function ReportWorkspace({ audit }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [filter, setFilter] = useState('all');
+  const [confidenceFilter, setConfidenceFilter] = useState('all');
   const [selectedCompIdx, setSelectedCompIdx] = useState(0);
 
-  const { yourPage, competitors, scores, summary, checks, assets } = audit;
+  const { yourPage, competitors, gsc, scores, summary, checks, assets } = audit;
   const activeCompetitor = competitors[selectedCompIdx] || competitors[0];
 
   const filteredChecks = checks.filter((c) => {
-    if (filter === 'gaps') return c.status === 'gap';
-    if (filter === 'passed') return c.status === 'pass';
-    return true;
+    const statusOk =
+      filter === 'all' || (filter === 'gaps' && c.status === 'gap') || (filter === 'passed' && c.status === 'pass');
+    const confOk = confidenceFilter === 'all' || c.confidence === confidenceFilter;
+    return statusOk && confOk;
   });
 
   const downloadMarkdown = () => {
@@ -277,6 +327,10 @@ export function ReportWorkspace({ audit }) {
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const brokenLinks = yourPage.technical.linkHealth?.brokenLinks || [];
+  const restrictedLinks = yourPage.technical.linkHealth?.restrictedLinks || [];
+  const checkedLinksCount = yourPage.technical.linkHealth?.checkedCount || 0;
 
   return (
     <div className="space-y-6">
@@ -291,6 +345,11 @@ export function ReportWorkspace({ audit }) {
               <span className="font-mono text-[#52525B]">
                 {new Date(audit.createdAt).toLocaleString()}
               </span>
+              {gsc && (
+                <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-semibold text-[#047857]">
+                  + {gsc.strikingDistanceCount} GSC wins (pos 5–20)
+                </span>
+              )}
             </div>
             <h2 className="mt-2 truncate font-mono text-base font-bold text-[#18181B] sm:text-lg">
               {yourPage.finalUrl}
@@ -351,7 +410,6 @@ export function ReportWorkspace({ audit }) {
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          {/* KPIs */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {[
               {
@@ -432,13 +490,17 @@ export function ReportWorkspace({ audit }) {
               </div>
             </div>
 
-            {/* Prioritised fix list */}
+            {/* Prioritised fix list with confidence labels */}
             <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6 lg:col-span-7">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-[#18181B]">
                   Prioritised fix queue
                 </h3>
-                <span className="text-xs text-[#52525B]">Ordered by impact</span>
+                <div className="flex items-center gap-1.5 text-[11px] text-[#52525B]">
+                  <ConfidenceBadge confidence="verified" />
+                  <ConfidenceBadge confidence="likely" />
+                  <ConfidenceBadge confidence="experiment" />
+                </div>
               </div>
 
               <div className="mt-4 space-y-3">
@@ -466,7 +528,10 @@ export function ReportWorkspace({ audit }) {
                             </p>
                           </div>
                         </div>
-                        <PriorityBadge status={item.status} label={item.priority} />
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <ConfidenceBadge confidence={item.confidence} />
+                          <PriorityBadge status={item.status} label={item.priority} />
+                        </div>
                       </div>
                     ))
                 )}
@@ -474,7 +539,7 @@ export function ReportWorkspace({ audit }) {
             </div>
           </div>
 
-          {/* Side-by-Side Extracted Page Data (Your Page vs Competitor) */}
+          {/* Side-by-Side Extracted Page Data */}
           <div>
             <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-[#18181B]">
               Side-by-side extracted page data
@@ -482,7 +547,9 @@ export function ReportWorkspace({ audit }) {
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
               <PageSnapshotCard title="Your page" page={yourPage} accent />
               <PageSnapshotCard
-                title={`Competitor${competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''}`}
+                title={`Competitor${
+                  competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''
+                }`}
                 page={activeCompetitor}
               />
             </div>
@@ -495,23 +562,45 @@ export function ReportWorkspace({ audit }) {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-lg font-bold text-[#18181B]">Full comparison matrix</h3>
-            <div className="inline-flex rounded-xl border border-[#EAE6E1] bg-white p-1">
-              {[
-                { id: 'all', label: `All (${checks.length})` },
-                { id: 'gaps', label: `Gaps (${summary.gapsCount})` },
-                { id: 'passed', label: `Passed (${summary.passedCount})` },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setFilter(t.id)}
-                  className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    filter === t.id ? 'bg-[#FFF3EB] text-[#18181B]' : 'text-[#52525B]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-xl border border-[#EAE6E1] bg-white p-1">
+                {[
+                  { id: 'all', label: `All (${checks.length})` },
+                  { id: 'gaps', label: `Gaps (${summary.gapsCount})` },
+                  { id: 'passed', label: `Passed (${summary.passedCount})` },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setFilter(t.id)}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                      filter === t.id ? 'bg-[#FFF3EB] text-[#18181B]' : 'text-[#52525B]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="inline-flex rounded-xl border border-[#EAE6E1] bg-white p-1">
+                {[
+                  { id: 'all', label: 'Any confidence' },
+                  { id: 'verified', label: 'Verified' },
+                  { id: 'likely', label: 'Likely' },
+                  { id: 'experiment', label: 'Experiment' },
+                ].map((cf) => (
+                  <button
+                    key={cf.id}
+                    type="button"
+                    onClick={() => setConfidenceFilter(cf.id)}
+                    className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                      confidenceFilter === cf.id ? 'bg-[#FFF3EB] text-[#18181B]' : 'text-[#52525B]'
+                    }`}
+                  >
+                    {cf.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -531,6 +620,9 @@ export function ReportWorkspace({ audit }) {
                   <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
                     Fix guidance
                   </th>
+                  <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                    Confidence
+                  </th>
                   <th className="px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
                     Priority
                   </th>
@@ -548,6 +640,9 @@ export function ReportWorkspace({ audit }) {
                     <td className="px-5 py-4 text-sm text-[#52525B]">{row.yourValue}</td>
                     <td className="px-5 py-4 text-sm text-[#18181B]">{row.competitorValue}</td>
                     <td className="px-5 py-4 text-sm text-[#52525B]">{row.fixGuidance}</td>
+                    <td className="px-5 py-4">
+                      <ConfidenceBadge confidence={row.confidence} />
+                    </td>
                     <td className="px-5 py-4 text-right">
                       <PriorityBadge status={row.status} label={row.priority} />
                     </td>
@@ -567,7 +662,10 @@ export function ReportWorkspace({ audit }) {
                     </span>
                     <h4 className="text-sm font-bold text-[#18181B]">{row.check}</h4>
                   </div>
-                  <PriorityBadge status={row.status} label={row.priority} />
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <PriorityBadge status={row.status} label={row.priority} />
+                    <ConfidenceBadge confidence={row.confidence} />
+                  </div>
                 </div>
                 <div className="mt-3 space-y-1.5 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3 text-xs">
                   <p>
@@ -586,13 +684,150 @@ export function ReportWorkspace({ audit }) {
         </div>
       )}
 
-      {/* TAB 3: STRUCTURE DIFF (Side-by-Side) */}
+      {/* TAB 3: SEARCH CONSOLE STRIKING-DISTANCE WINS */}
+      {activeTab === 'gsc' && (
+        <div className="space-y-6">
+          {!gsc ? (
+            <div className="rounded-2xl border border-dashed border-[#EAE6E1] bg-white p-8 text-center">
+              <FileSpreadsheet className="mx-auto h-9 w-9 text-[#EE8137]" />
+              <h3 className="mt-3 text-lg font-bold text-[#18181B]">
+                No Search Console data attached to this audit
+              </h3>
+              <p className="mx-auto mt-1.5 max-w-lg text-sm text-[#52525B]">
+                Expand <strong className="text-[#18181B]">Add Google Search Console data</strong> in the runner above and paste or upload your <span className="font-mono">Queries.csv</span> export to surface high-impression queries sitting at positions 5–20.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {[
+                  { label: 'Queries imported', value: gsc.totalQueries },
+                  { label: 'Total impressions', value: gsc.totalImpressions.toLocaleString() },
+                  { label: 'Total clicks', value: gsc.totalClicks.toLocaleString() },
+                  { label: 'Striking-distance (5–20)', value: gsc.strikingDistanceCount },
+                ].map((stat) => (
+                  <div key={stat.label} className="rounded-2xl border border-[#EAE6E1] bg-white p-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
+                      {stat.label}
+                    </span>
+                    <p className="mt-1.5 font-mono text-2xl font-bold text-[#18181B]">{stat.value}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-bold text-[#18181B]">
+                      Easy wins: High-impression queries at positions 5–20
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#52525B]">
+                      Cross-referenced live against your page&apos;s Title, H1, H2/H3 headings, and body text.
+                    </p>
+                  </div>
+                  <ConfidenceBadge confidence="verified" />
+                </div>
+
+                {gsc.strikingDistance.length === 0 ? (
+                  <p className="mt-4 text-sm text-[#52525B]">
+                    No queries found between positions 5 and 20 in the uploaded data.
+                  </p>
+                ) : (
+                  <>
+                    <div className="mt-4 hidden overflow-hidden rounded-xl border border-[#EAE6E1] md:block">
+                      <table className="w-full border-collapse text-left">
+                        <thead>
+                          <tr className="border-b border-[#EAE6E1] bg-[#FAF9F6]">
+                            <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                              Query
+                            </th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                              Impr.
+                            </th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                              Clicks
+                            </th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                              CTR
+                            </th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                              Pos.
+                            </th>
+                            <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                              On-page coverage
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EAE6E1]">
+                          {gsc.strikingDistance.map((q) => (
+                            <tr key={q.query}>
+                              <td className="px-4 py-3 font-mono text-xs font-semibold text-[#18181B]">
+                                {q.query}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono text-xs text-[#18181B]">
+                                {q.impressions.toLocaleString()}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono text-xs text-[#52525B]">
+                                {q.clicks}
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono text-xs text-[#52525B]">
+                                {q.ctr}%
+                              </td>
+                              <td className="px-4 py-3 text-right font-mono text-xs font-bold text-[#D96B22]">
+                                {q.position}
+                              </td>
+                              <td className="px-4 py-3 text-xs">
+                                {q.missingFrom.length === 0 ? (
+                                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-semibold text-[#047857]">
+                                    Covered in Title, H1 &amp; H2s
+                                  </span>
+                                ) : (
+                                  <span className="rounded-full bg-[#FFFBEB] px-2.5 py-0.5 font-semibold text-[#B45309]">
+                                    Missing from: {q.missingFrom.join(', ')}
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="mt-4 space-y-3 md:hidden">
+                      {gsc.strikingDistance.map((q) => (
+                        <div key={q.query} className="rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-bold text-[#18181B]">{q.query}</span>
+                            <span className="font-mono font-bold text-[#D96B22]">Pos {q.position}</span>
+                          </div>
+                          <p className="mt-1.5 text-[#52525B]">
+                            {q.impressions.toLocaleString()} impr · {q.clicks} clicks · {q.ctr}% CTR
+                          </p>
+                          <p className="mt-1.5 font-semibold text-[#B45309]">
+                            {q.missingFrom.length
+                              ? `Missing from: ${q.missingFrom.join(', ')}`
+                              : 'Covered on page'}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: STRUCTURE DIFF */}
       {activeTab === 'structure' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {[
             { label: 'Your page', page: yourPage, highlight: true },
             {
-              label: `Competitor${competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''}`,
+              label: `Competitor${
+                competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''
+              }`,
               page: activeCompetitor,
               highlight: false,
             },
@@ -698,18 +933,64 @@ export function ReportWorkspace({ audit }) {
         </div>
       )}
 
-      {/* TAB 4: AI BOTS & TECHNICAL (Side-by-Side) */}
+      {/* TAB 5: INDEXING, BOTS & TECH */}
       {activeTab === 'bots' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <RobotsColumn label="Your site" page={yourPage} highlight />
-          <RobotsColumn
-            label={`Competitor${competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''}`}
-            page={activeCompetitor}
-          />
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <RobotsColumn label="Your site" page={yourPage} highlight />
+            <RobotsColumn
+              label={`Competitor${
+                competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''
+              }`}
+              page={activeCompetitor}
+            />
+          </div>
+
+          {/* Broken Links Health Card */}
+          <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Link2Off className="h-4 w-4 text-[#EE8137]" />
+                <h3 className="text-base font-bold text-[#18181B]">
+                  Live Link Health Check (Your Page)
+                </h3>
+              </div>
+              <span className="font-mono text-xs text-[#52525B]">
+                {checkedLinksCount} unique links probed
+                {restrictedLinks.length > 0 ? ` · ${restrictedLinks.length} bot-restricted (403/429)` : ''}
+              </span>
+            </div>
+
+            {checkedLinksCount === 0 ? (
+              <p className="mt-3 text-sm text-[#52525B]">
+                No HTTP/HTTPS links were found in the raw HTML to probe.
+              </p>
+            ) : brokenLinks.length === 0 ? (
+              <div className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#ECFDF5] px-4 py-2.5 text-xs font-semibold text-[#047857]">
+                <CheckCircle2 className="h-4 w-4" />
+                All {checkedLinksCount} checked links responded cleanly (0 broken 404/5xx links found).
+              </div>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {brokenLinks.map((bl) => (
+                  <div
+                    key={bl.url}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B45309]/25 bg-[#FFFBEB] px-4 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-bold text-[#18181B] break-all">{bl.url}</span>
+                      <span className="ml-2 text-[#52525B]">({bl.type})</span>
+                    </div>
+                    <span className="font-mono font-semibold text-[#B45309]">{bl.error}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
-      {/* TAB 5: DEPLOYABLE ASSETS */}
+      {/* TAB 6: DEPLOYABLE ASSETS */}
       {activeTab === 'assets' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">

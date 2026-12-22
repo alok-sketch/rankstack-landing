@@ -14,7 +14,7 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const { yourUrl, competitorUrls } = body;
+    const { yourUrl, competitorUrls, gscData } = body;
 
     if (!Array.isArray(competitorUrls) || competitorUrls.length === 0) {
       return res.status(400).json({ error: 'Provide at least 1 competitor URL' });
@@ -37,11 +37,11 @@ export default async function handler(req, res) {
     }
 
     const [yourPage, ...competitors] = await Promise.all([
-      analyzePage(safeYourUrl),
-      ...safeCompetitorUrls.map((u) => analyzePage(u)),
+      analyzePage(safeYourUrl, { checkLinks: true }),
+      ...safeCompetitorUrls.map((u) => analyzePage(u, { checkLinks: false })),
     ]);
 
-    const report = buildGapReport(yourPage, competitors);
+    const report = buildGapReport(yourPage, competitors, gscData || null);
     return res.status(200).json({ audit: report });
   } catch (err) {
     return res.status(400).json({
@@ -49,4 +49,3 @@ export default async function handler(req, res) {
     });
   }
 }
-
