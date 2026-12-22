@@ -26,7 +26,6 @@ export function AppPage({ initialAudit }) {
     const list = loadStoredAudits();
     return list[0] || null;
   });
-  const [engineOnline, setEngineOnline] = useState(true);
 
   useEffect(() => {
     if (initialAudit) {
@@ -35,20 +34,6 @@ export function AppPage({ initialAudit }) {
       setActiveAudit(initialAudit);
     }
   }, [initialAudit]);
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/health')
-      .then((res) => {
-        if (active) setEngineOnline(res.ok);
-      })
-      .catch(() => {
-        if (active) setEngineOnline(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const params = new URLSearchParams(search);
   const initialYourUrl = params.get('yours') || '';
@@ -76,28 +61,14 @@ export function AppPage({ initialAudit }) {
   return (
     <section className="py-6 sm:py-8">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Status Bar */}
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D96B22]">
-              RankStack Engine Workspace
-            </p>
-            <p className="mt-0.5 text-sm text-[#52525B]">
-              Compare your live page against competitors across SEO and AI search signals.
-            </p>
-          </div>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-              engineOnline ? 'bg-[#ECFDF5] text-[#047857]' : 'bg-[#FFFBEB] text-[#B45309]'
-            }`}
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                engineOnline ? 'bg-[#047857]' : 'bg-[#B45309]'
-              }`}
-            />
-            {engineOnline ? 'Engine online' : 'API unavailable locally'}
-          </span>
+        {/* Header */}
+        <div className="mb-5">
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D96B22]">
+            RankStack Engine Workspace
+          </p>
+          <p className="mt-0.5 text-sm text-[#52525B]">
+            Compare your live page against competitors across SEO and AI search signals.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
