@@ -281,7 +281,7 @@ const ROUTES = [
     path: '/contact',
     title: 'Contact — RankStack SEO & GEO Engine',
     description:
-      'Reach out to the RankStack team at Screaming Pancakes for Pro early access, feedback, or support.',
+      'Contact RankStack directly at io.alokv@gmail.com for Pro early access, product feedback, or SEO and GEO support.',
     schema: (r) => [
       ORG_NODE,
       WEBSITE_NODE,
