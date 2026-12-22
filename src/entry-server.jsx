@@ -9,3 +9,4 @@ export function render(url) {
     </StrictMode>
   );
 }
+
