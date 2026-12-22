@@ -1,4 +1,5 @@
 import { AUDIT_PRICE_INR, AUDIT_PRICE_PAISE } from '../../engine/paymentSeal.js';
+import { saveTempOrder } from '../../engine/tempStore.js';
 
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -22,7 +23,8 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
-    const auditId = String(body.auditId || Date.now()).slice(0, 32);
+    const auditId = String(body.auditId || Date.now()).slice(0, 64);
+    const sealedAudit = body.sealedAudit || null;
 
     const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
     const rzpRes = await fetch('https://api.razorpay.com/v1/orders', {
@@ -50,6 +52,12 @@ export default async function handler(req, res) {
         error: orderData?.error?.description || 'Failed to create Razorpay order',
       });
     }
+
+    await saveTempOrder({
+      orderId: orderData.id,
+      auditId,
+      sealedAudit,
+    });
 
     return res.status(200).json({
       orderId: orderData.id,

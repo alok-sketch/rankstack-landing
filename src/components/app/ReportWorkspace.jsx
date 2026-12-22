@@ -18,6 +18,7 @@ import {
   Table2,
 } from 'lucide-react';
 import { loadRazorpayCheckout } from '../../lib/razorpay';
+import { clearPendingPayment, savePendingPayment } from '../../lib/auditStore';
 
 const TABS = [
   { id: 'overview', label: 'Overview & Fixes', icon: LayoutGrid },
@@ -353,12 +354,18 @@ function RobotsColumn({ label, page, highlight = false }) {
   );
 }
 
-export function ReportWorkspace({ audit, onAuditUnlocked }) {
+export function ReportWorkspace({
+  audit,
+  pendingPayment,
+  onPendingPaymentChange,
+  onAuditUnlocked,
+}) {
   const [activeTab, setActiveTab] = useState('overview');
   const [filter, setFilter] = useState('all');
   const [confidenceFilter, setConfidenceFilter] = useState('all');
   const [selectedCompIdx, setSelectedCompIdx] = useState(0);
   const [paying, setPaying] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [paymentError, setPaymentError] = useState('');
 
   const { yourPage, competitors, gsc, scores, summary, checks, assets } = audit;
@@ -384,11 +391,24 @@ export function ReportWorkspace({ audit, onAuditUnlocked }) {
       const orderRes = await fetch('/api/payment/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ auditId: audit.id }),
+        body: JSON.stringify({
+          auditId: audit.id,
+          sealedAudit: audit.sealedAudit,
+        }),
       });
       const orderData = await orderRes.json();
       if (!orderRes.ok) {
         throw new Error(orderData.error || 'Could not initiate Razorpay order');
+      }
+
+      const pendingRecord = {
+        auditId: audit.id,
+        orderId: orderData.orderId,
+        sealedAudit: audit.sealedAudit,
+      };
+      savePendingPayment(pendingRecord);
+      if (onPendingPaymentChange) {
+        onPendingPaymentChange(pendingRecord);
       }
 
       const Razorpay = await loadRazorpayCheckout();
@@ -417,6 +437,7 @@ export function ReportWorkspace({ audit, onAuditUnlocked }) {
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
+                auditId: audit.id,
                 sealedAudit: audit.sealedAudit,
               }),
             });
@@ -424,6 +445,8 @@ export function ReportWorkspace({ audit, onAuditUnlocked }) {
             if (!verifyRes.ok) {
               throw new Error(verifyData.error || 'Payment verification failed');
             }
+            clearPendingPayment();
+            if (onPendingPaymentChange) onPendingPaymentChange(null);
             setPaying(false);
             if (onAuditUnlocked) {
               onAuditUnlocked(verifyData.audit);
@@ -444,6 +467,41 @@ export function ReportWorkspace({ audit, onAuditUnlocked }) {
     } catch (err) {
       setPaying(false);
       setPaymentError(err.message || 'Unable to start Razorpay checkout');
+    }
+  };
+
+  const handleRestorePayment = async () => {
+    if (restoring || !pendingPayment?.orderId) return;
+    setRestoring(true);
+    setPaymentError('');
+    try {
+      const res = await fetch('/api/payment/check-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderId: pendingPayment.orderId,
+          auditId: audit.id,
+          sealedAudit: audit.sealedAudit || pendingPayment.sealedAudit,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not check payment status');
+      }
+      if (!data.unlocked || !data.audit) {
+        setPaymentError('Payment not completed yet for this order. Complete checkout or try again.');
+        setRestoring(false);
+        return;
+      }
+      clearPendingPayment();
+      if (onPendingPaymentChange) onPendingPaymentChange(null);
+      setRestoring(false);
+      if (onAuditUnlocked) {
+        onAuditUnlocked(data.audit);
+      }
+    } catch (err) {
+      setRestoring(false);
+      setPaymentError(err.message || 'Could not verify pending payment');
     }
   };
 
@@ -481,24 +539,44 @@ export function ReportWorkspace({ audit, onAuditUnlocked }) {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleUnlockPayment}
-              disabled={paying}
-              className="inline-flex h-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EE8137] px-6 text-sm font-bold text-[#18181B] shadow-sm transition-colors hover:bg-[#D96B22] disabled:cursor-wait"
-            >
-              {paying ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Processing...</span>
-                </>
-              ) : (
-                <>
-                  <Lock className="h-4 w-4" />
-                  <span>Unlock full report — ₹{priceInr}</span>
-                </>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <button
+                type="button"
+                onClick={handleUnlockPayment}
+                disabled={paying || restoring}
+                className="inline-flex h-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EE8137] px-6 text-sm font-bold text-[#18181B] shadow-sm transition-colors hover:bg-[#D96B22] disabled:cursor-wait"
+              >
+                {paying ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Processing...</span>
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-4 w-4" />
+                    <span>Unlock full report — ₹{priceInr}</span>
+                  </>
+                )}
+              </button>
+
+              {pendingPayment?.auditId === audit.id && (
+                <button
+                  type="button"
+                  onClick={handleRestorePayment}
+                  disabled={restoring || paying}
+                  className="inline-flex h-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#EAE6E1] bg-white px-4 text-xs font-semibold text-[#18181B] transition-colors hover:border-[#EE8137]"
+                >
+                  {restoring ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Checking...</span>
+                    </>
+                  ) : (
+                    <span>Already paid? Restore</span>
+                  )}
+                </button>
               )}
-            </button>
+            </div>
           </div>
 
           {paymentError && (

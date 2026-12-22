@@ -2,6 +2,7 @@ import { validatePublicUrl } from '../engine/urlSafety.js';
 import { analyzePage } from '../engine/pageAnalyzer.js';
 import { buildGapReport } from '../engine/gapEngine.js';
 import { AUDIT_PRICE_INR, maskAuditReport, sealReport } from '../engine/paymentSeal.js';
+import { saveTempAudit } from '../engine/tempStore.js';
 
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -44,6 +45,7 @@ export default async function handler(req, res) {
 
     const fullReport = buildGapReport(yourPage, competitors, gscData || null);
     const sealedAudit = sealReport(fullReport);
+    await saveTempAudit(fullReport.id, sealedAudit);
     const maskedAudit = maskAuditReport(fullReport);
 
     return res.status(200).json({

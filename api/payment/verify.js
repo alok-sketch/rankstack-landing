@@ -3,6 +3,7 @@ import {
   unsealReport,
   verifyRazorpaySignature,
 } from '../../engine/paymentSeal.js';
+import { getTempAudit, getTempOrder } from '../../engine/tempStore.js';
 
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -27,7 +28,8 @@ export default async function handler(req, res) {
       razorpay_order_id: orderId,
       razorpay_payment_id: paymentId,
       razorpay_signature: signature,
-      sealedAudit,
+      sealedAudit: clientSealed,
+      auditId,
     } = body;
 
     const validSig = verifyRazorpaySignature({
@@ -43,7 +45,17 @@ export default async function handler(req, res) {
       });
     }
 
-    const fullAudit = unsealReport(sealedAudit);
+    let sealed = clientSealed;
+    if (!sealed) {
+      const orderRec = await getTempOrder(orderId);
+      sealed = orderRec?.sealedAudit;
+    }
+    if (!sealed && auditId) {
+      const auditRec = await getTempAudit(auditId);
+      sealed = auditRec?.sealedAudit;
+    }
+
+    const fullAudit = unsealReport(sealed);
 
     return res.status(200).json({
       unlocked: true,
