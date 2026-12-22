@@ -63,8 +63,8 @@ export function Hero({ auditData, onAuditComplete, heroInputRef, previewRef }) {
             </span>
           </h1>
 
-          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-[#52525B] sm:text-lg">
-            Compare your page with competitors and get a prioritised fix list.
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-[#52525B] sm:text-lg">
+            Compare your page side by side against top-ranking competitors and get a prioritised fix list in seconds. RankStack inspects page structure, metadata, JSON-LD schema, and AI search crawler access in one clean report.
           </p>
         </div>
 

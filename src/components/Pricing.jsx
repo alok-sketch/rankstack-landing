@@ -26,7 +26,7 @@ export function Pricing({ onRunAuditClick }) {
               Pricing
             </p>
             <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#18181B] sm:text-4xl">
-              Start free. Expand when you need more.
+              How much does RankStack cost?
             </h2>
             <p className="mt-3 text-base text-[#52525B]">
               Run instant comparisons today while Pro workflows roll out.

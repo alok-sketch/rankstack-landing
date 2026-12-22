@@ -32,7 +32,7 @@ export function HowItWorks() {
               How it works
             </p>
             <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#18181B] sm:text-4xl">
-              From two URLs to a clear action plan.
+              How does RankStack compare your pages?
             </h2>
           </div>
         </Reveal>

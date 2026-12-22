@@ -14,11 +14,16 @@ function normalizePath(rawPath) {
   return pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 }
 
-export function RouterProvider({ children }) {
-  const [path, setPath] = useState(() => normalizePath(window.location.pathname));
-  const [search, setSearch] = useState(() => window.location.search || '');
+export function RouterProvider({ children, initialPath = '/', initialSearch = '' }) {
+  const [path, setPath] = useState(() =>
+    typeof window !== 'undefined' ? normalizePath(window.location.pathname) : normalizePath(initialPath)
+  );
+  const [search, setSearch] = useState(() =>
+    typeof window !== 'undefined' ? window.location.search || '' : initialSearch
+  );
 
   const scrollToHashOrTop = useCallback((hash) => {
+    if (typeof window === 'undefined') return;
     if (hash) {
       requestAnimationFrame(() => {
         setTimeout(() => {
@@ -34,6 +39,7 @@ export function RouterProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
     const onPopState = () => {
       setPath(normalizePath(window.location.pathname));
       setSearch(window.location.search || '');
@@ -53,8 +59,8 @@ export function RouterProvider({ children }) {
       const fullUrl = `${targetPath}${targetSearch}${hash ? `#${hash}` : ''}`;
 
       if (
-        window.location.pathname + window.location.search + window.location.hash !==
-        fullUrl
+        typeof window !== 'undefined' &&
+        window.location.pathname + window.location.search + window.location.hash !== fullUrl
       ) {
         window.history.pushState({}, '', fullUrl);
       }

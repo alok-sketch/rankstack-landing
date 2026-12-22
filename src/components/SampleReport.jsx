@@ -79,7 +79,7 @@ export function SampleReport() {
                 </span>
               </div>
               <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#18181B] sm:text-4xl">
-                Every check, side by side.
+                What does a side-by-side gap report look like?
               </h2>
             </div>
             <p className="max-w-md text-sm leading-relaxed text-[#52525B]">

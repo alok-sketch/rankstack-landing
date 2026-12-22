@@ -11,7 +11,7 @@ export function SeoGeoSection() {
               SEO &amp; GEO
             </p>
             <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#18181B] sm:text-4xl">
-              One audit for classic search and AI answers.
+              What is the difference between SEO and GEO?
             </h2>
           </div>
         </Reveal>

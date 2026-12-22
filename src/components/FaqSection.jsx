@@ -11,7 +11,7 @@ const FAQS = [
   {
     question: 'What data is collected?',
     answer:
-      'Only the two public URLs you enter and the publicly accessible HTML, metadata, headings, and structured data on those pages. We never require analytics logins or private site credentials.',
+      'Only the public URLs you enter and the publicly accessible HTML, metadata, headings, robots.txt rules, and structured data on those pages. We never require analytics logins or private site credentials.',
   },
   {
     question: 'Which sites work?',
@@ -21,7 +21,7 @@ const FAQS = [
   {
     question: 'How long do results take?',
     answer:
-      'Usually under 30 seconds. RankStack fetches both pages, compares structural and schema signals, and assembles your prioritised fix list right in your browser.',
+      'Usually under 30 seconds. RankStack fetches your page and competitor pages in parallel, compares structural, schema, and AI bot signals, and assembles your prioritised fix list right in your browser.',
   },
 ];
 
@@ -35,7 +35,7 @@ export function FaqSection() {
           <div className="text-center">
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D96B22]">FAQ</p>
             <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#18181B] sm:text-4xl">
-              Straight answers before you run an audit.
+              What questions do site owners ask before auditing?
             </h2>
           </div>
         </Reveal>

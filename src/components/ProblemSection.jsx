@@ -29,7 +29,7 @@ export function ProblemSection() {
               The problem
             </p>
             <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#18181B] sm:text-4xl">
-              Good pages lose when the gaps stay invisible.
+              Why do competitors rank higher while your page falls behind?
             </h2>
             <p className="mt-3 text-base leading-relaxed text-[#52525B]">
               You should not need a full-time analyst to see what is holding a page back.

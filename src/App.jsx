@@ -23,7 +23,9 @@ function AppShell() {
 
   const handleRunAuditClick = () => {
     if (path === '/') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       setTimeout(() => {
         heroInputRef.current?.focus();
       }, 300);
@@ -83,9 +85,9 @@ function AppShell() {
   );
 }
 
-export default function App() {
+export default function App({ initialPath = '/', initialSearch = '' }) {
   return (
-    <RouterProvider>
+    <RouterProvider initialPath={initialPath} initialSearch={initialSearch}>
       <AppShell />
     </RouterProvider>
   );

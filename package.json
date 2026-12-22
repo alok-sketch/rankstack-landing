@@ -7,7 +7,7 @@
     "dev": "vite",
     "dev:api": "node --watch engine/devServer.js",
     "dev:full": "concurrently -n \"API,WEB\" -c \"yellow,cyan\" \"node --watch engine/devServer.js\" \"vite\"",
-    "build": "vite build",
+    "build": "vite build && vite build --ssr src/entry-server.jsx --outDir dist-ssr && node scripts/prerender.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

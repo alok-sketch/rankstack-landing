@@ -29,7 +29,7 @@ export function FeaturesBento() {
               Features
             </p>
             <h2 className="mt-2.5 text-3xl font-bold tracking-[-0.025em] text-[#18181B] sm:text-4xl">
-              Built to surface what moves the needle.
+              What does a RankStack SEO and GEO audit check?
             </h2>
             <p className="mt-3 text-base leading-relaxed text-[#52525B]">
               Core technical and structural comparisons today, with automated AI visibility tracking on the roadmap.
