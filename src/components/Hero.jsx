@@ -101,7 +101,7 @@ export function Hero({ auditData, onAuditComplete, heroInputRef, previewRef }) {
                 <span className="font-mono text-[#52525B]">{compHost}</span>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <div className="text-right">
                   <span className="block text-[11px] font-medium uppercase tracking-wider text-[#52525B]">
                     Page parity
@@ -112,7 +112,14 @@ export function Hero({ auditData, onAuditComplete, heroInputRef, previewRef }) {
                   to="/sample-report"
                   className="inline-flex items-center gap-1 rounded-lg border border-[#EAE6E1] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-medium text-[#18181B] transition-colors hover:border-[#EE8137]"
                 >
-                  Full breakdown
+                  Sample
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+                <Link
+                  to="/app"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#FFF3EB] px-2.5 py-1.5 text-xs font-semibold text-[#18181B] transition-colors hover:bg-[#EE8137]"
+                >
+                  Open App
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </Link>
               </div>

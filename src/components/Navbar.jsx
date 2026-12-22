@@ -8,7 +8,7 @@ const NAV_LINKS = [
   { label: 'Sample report', to: '/sample-report', match: '/sample-report' },
   { label: 'SEO & GEO', to: '/seo-geo', match: '/seo-geo' },
   { label: 'Pricing', to: '/pricing', match: '/pricing' },
-  { label: 'About', to: '/about', match: '/about' },
+  { label: 'Audit App', to: '/app', match: '/app' },
 ];
 
 export function Navbar({ onRunAuditClick }) {

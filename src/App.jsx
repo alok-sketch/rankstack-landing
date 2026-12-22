@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { RouterProvider, useRouter } from './lib/router';
+import { saveStoredAudit } from './lib/auditStore';
 import { HomePage } from './pages/HomePage';
+import { AppPage } from './pages/AppPage';
 import { SampleReportPage } from './pages/SampleReportPage';
 import { SeoGeoPage } from './pages/SeoGeoPage';
 import { PricingPage } from './pages/PricingPage';
@@ -14,29 +16,28 @@ import { NotFoundPage } from './pages/NotFoundPage';
 
 function AppShell() {
   const [auditData, setAuditData] = useState(null);
+  const [latestLiveAudit, setLatestLiveAudit] = useState(null);
   const heroInputRef = useRef(null);
   const previewRef = useRef(null);
   const { path, navigate } = useRouter();
 
-  const focusHeroAudit = () => {
-    if (path !== '/') {
-      navigate('/');
+  const handleRunAuditClick = () => {
+    if (path === '/') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       setTimeout(() => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
         heroInputRef.current?.focus();
-      }, 120);
+      }, 300);
       return;
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setTimeout(() => {
-      heroInputRef.current?.focus();
-    }, 350);
+    navigate('/app');
   };
 
-  const handleAuditComplete = (result, shouldScrollToPreview = false) => {
+  const handleAuditComplete = (result) => {
     setAuditData(result);
-    if (shouldScrollToPreview && previewRef.current) {
-      previewRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (result?.audit) {
+      saveStoredAudit(result.audit);
+      setLatestLiveAudit(result.audit);
+      navigate('/app');
     }
   };
 
@@ -49,17 +50,19 @@ function AppShell() {
             heroInputRef={heroInputRef}
             previewRef={previewRef}
             onAuditComplete={handleAuditComplete}
-            onRunAuditClick={focusHeroAudit}
+            onRunAuditClick={handleRunAuditClick}
           />
         );
+      case '/app':
+        return <AppPage initialAudit={latestLiveAudit} />;
       case '/sample-report':
-        return <SampleReportPage onRunAuditClick={focusHeroAudit} />;
+        return <SampleReportPage onRunAuditClick={() => navigate('/app')} />;
       case '/seo-geo':
-        return <SeoGeoPage onRunAuditClick={focusHeroAudit} />;
+        return <SeoGeoPage onRunAuditClick={() => navigate('/app')} />;
       case '/pricing':
-        return <PricingPage onRunAuditClick={focusHeroAudit} />;
+        return <PricingPage onRunAuditClick={() => navigate('/app')} />;
       case '/about':
-        return <AboutPage onRunAuditClick={focusHeroAudit} />;
+        return <AboutPage onRunAuditClick={() => navigate('/app')} />;
       case '/contact':
         return <ContactPage />;
       case '/privacy':
@@ -73,7 +76,7 @@ function AppShell() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAF9F6] text-[#18181B]">
-      <Navbar onRunAuditClick={focusHeroAudit} />
+      <Navbar onRunAuditClick={handleRunAuditClick} />
       <main className="flex-1">{renderPage()}</main>
       <Footer />
     </div>

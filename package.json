@@ -1,14 +1,19 @@
 {
-  "name": "gaprank-landing",
+  "name": "rankstack-landing",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "node --watch engine/devServer.js",
+    "dev:full": "concurrently -n \"API,WEB\" -c \"yellow,cyan\" \"node --watch engine/devServer.js\" \"vite\"",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "cheerio": "^1.0.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
     "lucide-react": "^0.469.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -16,8 +21,8 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
     "tailwindcss": "^4.0.0",
     "vite": "^6.0.5"
   }
 }
-

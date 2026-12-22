@@ -5,6 +5,9 @@ node_modules/
 dist/
 dist-ssr/
 
+# Local standalone app copy
+rankstack-app/
+
 # Logs
 logs
 *.log
@@ -16,4 +19,3 @@ npm-debug.log*
 !.vscode/extensions.json
 .idea/
 *.local
-

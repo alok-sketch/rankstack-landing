@@ -47,7 +47,7 @@ export function AuditForm({
 }) {
   const [yourUrl, setYourUrl] = useState('');
   const [competitorUrl, setCompetitorUrl] = useState('');
-  const [errors, setErrors] = useState({ yourUrl: '', competitorUrl: '' });
+  const [errors, setErrors] = useState({ yourUrl: '', competitorUrl: '', api: '' });
   const [touched, setTouched] = useState({ yourUrl: false, competitorUrl: false });
   const [stepIndex, setStepIndex] = useState(-1); // -1 = idle, 0..2 = running, 3 = done
   const timersRef = useRef([]);
@@ -70,23 +70,23 @@ export function AuditForm({
       setYourUrl(value);
       if (touched.yourUrl) {
         const res = validateUrl(value);
-        setErrors((prev) => ({ ...prev, yourUrl: res.valid ? '' : res.error }));
-      } else if (errors.yourUrl) {
-        setErrors((prev) => ({ ...prev, yourUrl: '' }));
+        setErrors((prev) => ({ ...prev, yourUrl: res.valid ? '' : res.error, api: '' }));
+      } else if (errors.yourUrl || errors.api) {
+        setErrors((prev) => ({ ...prev, yourUrl: '', api: '' }));
       }
     } else {
       setCompetitorUrl(value);
       if (touched.competitorUrl) {
         const res = validateUrl(value);
-        setErrors((prev) => ({ ...prev, competitorUrl: res.valid ? '' : res.error }));
-      } else if (errors.competitorUrl) {
-        setErrors((prev) => ({ ...prev, competitorUrl: '' }));
+        setErrors((prev) => ({ ...prev, competitorUrl: res.valid ? '' : res.error, api: '' }));
+      } else if (errors.competitorUrl || errors.api) {
+        setErrors((prev) => ({ ...prev, competitorUrl: '', api: '' }));
       }
     }
     if (stepIndex === 3) setStepIndex(-1);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (stepIndex >= 0 && stepIndex <= 2) return;
 
@@ -102,6 +102,7 @@ export function AuditForm({
     setErrors({
       yourUrl: resYours.valid ? '' : resYours.error,
       competitorUrl: compError,
+      api: '',
     });
 
     if (!resYours.valid || compError) {
@@ -111,36 +112,51 @@ export function AuditForm({
     clearTimers();
     setStepIndex(0);
 
-    const t1 = setTimeout(() => setStepIndex(1), 850);
-    const t2 = setTimeout(() => setStepIndex(2), 1750);
-    const t3 = setTimeout(() => {
+    const t1 = setTimeout(() => setStepIndex((s) => (s === 0 ? 1 : s)), 850);
+    const t2 = setTimeout(() => setStepIndex((s) => (s <= 1 ? 2 : s)), 1800);
+    timersRef.current = [t1, t2];
+
+    try {
+      const response = await fetch('/api/audit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          yourUrl: resYours.normalized,
+          competitorUrls: [resComp.normalized],
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || `Audit failed (${response.status})`);
+      }
+
+      clearTimers();
       setStepIndex(3);
       if (onAuditComplete) {
         onAuditComplete({
+          audit: data.audit,
           yourUrl: resYours.normalized,
           yourHost: resYours.host,
           competitorUrl: resComp.normalized,
           competitorHost: resComp.host,
         });
       }
-    }, 2650);
-
-    timersRef.current = [t1, t2, t3];
+    } catch (err) {
+      clearTimers();
+      setStepIndex(-1);
+      setErrors((prev) => ({
+        ...prev,
+        api: err.message || 'Unable to reach audit engine. Please verify URLs and try again.',
+      }));
+    }
   };
 
   const isRunning = stepIndex >= 0 && stepIndex <= 2;
   const isDone = stepIndex === 3;
-  const isPanel = variant === 'panel';
 
   return (
     <form onSubmit={handleSubmit} noValidate className="w-full">
-      <div
-        className={`rounded-2xl border p-2.5 sm:p-3 transition-shadow ${
-          isPanel
-            ? 'bg-white border-[#EAE6E1] shadow-[0_8px_30px_rgba(24,24,27,0.06)]'
-            : 'bg-white border-[#EAE6E1] shadow-[0_8px_30px_rgba(24,24,27,0.05)]'
-        }`}
-      >
+      <div className="rounded-2xl border border-[#EAE6E1] bg-white p-2.5 shadow-[0_8px_30px_rgba(24,24,27,0.05)] transition-shadow sm:p-3">
         <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1fr_1fr_auto] lg:items-start">
           {/* Your URL field */}
           <div className="flex flex-col">
@@ -249,7 +265,17 @@ export function AuditForm({
           </div>
         </div>
 
-        {/* Live progress steps bar when running or just completed */}
+        {errors.api && (
+          <div
+            role="alert"
+            className="mt-3 flex items-center gap-2 rounded-xl border border-[#B45309]/30 bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#B45309]"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{errors.api}</span>
+          </div>
+        )}
+
+        {/* Live progress steps bar */}
         {(isRunning || isDone) && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#EAE6E1] px-1.5 pt-2.5">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
@@ -276,16 +302,14 @@ export function AuditForm({
                     >
                       {label}
                     </span>
-                    {idx < STEPS.length - 1 && (
-                      <span className="ml-1 text-[#EAE6E1]">/</span>
-                    )}
+                    {idx < STEPS.length - 1 && <span className="ml-1 text-[#EAE6E1]">/</span>}
                   </div>
                 );
               })}
             </div>
             {isDone && (
               <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#047857]">
-                Preview updated below
+                Opening live report...
               </span>
             )}
           </div>
@@ -294,4 +318,3 @@ export function AuditForm({
     </form>
   );
 }
-

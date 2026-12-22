@@ -24,8 +24,8 @@ export function Footer() {
               </h3>
               <ul className="mt-3.5 space-y-2.5 text-sm text-[#52525B]">
                 <li>
-                  <Link to="/" className="transition-colors hover:text-[#18181B]">
-                    Audit tool
+                  <Link to="/app" className="font-semibold text-[#18181B] transition-colors hover:text-[#D96B22]">
+                    Live Audit Engine
                   </Link>
                 </li>
                 <li>

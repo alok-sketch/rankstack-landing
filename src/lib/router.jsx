@@ -2,18 +2,21 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 
 const RouterContext = createContext({
   path: '/',
+  search: '',
   navigate: () => {},
 });
 
 function normalizePath(rawPath) {
   if (!rawPath) return '/';
-  const [pathname] = rawPath.split('#');
+  const [noHash] = rawPath.split('#');
+  const [pathname] = noHash.split('?');
   if (!pathname || pathname === '/') return '/';
   return pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
 }
 
 export function RouterProvider({ children }) {
   const [path, setPath] = useState(() => normalizePath(window.location.pathname));
+  const [search, setSearch] = useState(() => window.location.search || '');
 
   const scrollToHashOrTop = useCallback((hash) => {
     if (hash) {
@@ -33,6 +36,7 @@ export function RouterProvider({ children }) {
   useEffect(() => {
     const onPopState = () => {
       setPath(normalizePath(window.location.pathname));
+      setSearch(window.location.search || '');
       const hash = window.location.hash ? window.location.hash.slice(1) : '';
       scrollToHashOrTop(hash);
     };
@@ -42,21 +46,27 @@ export function RouterProvider({ children }) {
 
   const navigate = useCallback(
     (to) => {
-      const [rawPathname, hash = ''] = to.split('#');
+      const [noHash, hash = ''] = to.split('#');
+      const [rawPathname, rawSearch = ''] = noHash.split('?');
       const targetPath = normalizePath(rawPathname || '/');
-      const fullUrl = hash ? `${targetPath}#${hash}` : targetPath;
+      const targetSearch = rawSearch ? `?${rawSearch}` : '';
+      const fullUrl = `${targetPath}${targetSearch}${hash ? `#${hash}` : ''}`;
 
-      if (window.location.pathname + window.location.hash !== fullUrl) {
+      if (
+        window.location.pathname + window.location.search + window.location.hash !==
+        fullUrl
+      ) {
         window.history.pushState({}, '', fullUrl);
       }
       setPath(targetPath);
+      setSearch(targetSearch);
       scrollToHashOrTop(hash);
     },
     [scrollToHashOrTop]
   );
 
   return (
-    <RouterContext.Provider value={{ path, navigate }}>
+    <RouterContext.Provider value={{ path, search, navigate }}>
       {children}
     </RouterContext.Provider>
   );
@@ -91,4 +101,3 @@ export function Link({ to, className = '', onClick, children, ...props }) {
     </a>
   );
 }
-
