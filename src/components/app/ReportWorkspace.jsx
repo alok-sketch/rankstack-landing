@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AlertCircle,
   AlertTriangle,
   Bot,
   Check,
@@ -11,8 +12,12 @@ import {
   Layers,
   LayoutGrid,
   Link2Off,
+  Loader2,
+  Lock,
+  ShieldCheck,
   Table2,
 } from 'lucide-react';
+import { loadRazorpayCheckout } from '../../lib/razorpay';
 
 const TABS = [
   { id: 'overview', label: 'Overview & Fixes', icon: LayoutGrid },
@@ -68,10 +73,11 @@ function ConfidenceBadge({ confidence }) {
   );
 }
 
-function CopyButton({ text, label = 'Copy' }) {
+function CopyButton({ text, label = 'Copy', disabled = false }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
+    if (disabled) return;
     await navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
@@ -81,7 +87,8 @@ function CopyButton({ text, label = 'Copy' }) {
     <button
       type="button"
       onClick={handleCopy}
-      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAE6E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#18181B] transition-colors hover:border-[#EE8137]"
+      disabled={disabled}
+      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAE6E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#18181B] transition-colors hover:border-[#EE8137] disabled:cursor-not-allowed disabled:opacity-50"
     >
       {copied ? <Check className="h-3.5 w-3.5 text-[#047857]" /> : <Copy className="h-3.5 w-3.5" />}
       <span>{copied ? 'Copied' : label}</span>
@@ -114,7 +121,48 @@ function CompetitorSelector({ competitors, selectedIdx, onSelect }) {
   );
 }
 
-function PageSnapshotCard({ title, page, accent = false }) {
+function LockedSectionShell({ title, description, priceInr, paying, onUnlock, children }) {
+  return (
+    <div className="relative overflow-hidden rounded-2xl border border-[#EAE6E1] bg-white">
+      <div aria-hidden="true" className="pointer-events-none select-none opacity-45 blur-[6px]">
+        {children}
+      </div>
+
+      <div className="absolute inset-0 flex items-center justify-center bg-[#FAF9F6]/70 p-6 backdrop-blur-[2px]">
+        <div className="w-full max-w-md rounded-2xl border-2 border-[#EE8137] bg-white p-6 text-center shadow-lg">
+          <div className="mx-auto inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#FFF3EB] text-[#EE8137]">
+            <Lock className="h-5 w-5" />
+          </div>
+          <h3 className="mt-3 text-lg font-bold text-[#18181B]">{title}</h3>
+          <p className="mt-1.5 text-sm leading-relaxed text-[#52525B]">{description}</p>
+          <button
+            type="button"
+            onClick={onUnlock}
+            disabled={paying}
+            className="mt-5 inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EE8137] px-5 text-sm font-semibold text-[#18181B] transition-colors hover:bg-[#D96B22] disabled:cursor-wait"
+          >
+            {paying ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Opening Razorpay...</span>
+              </>
+            ) : (
+              <>
+                <Lock className="h-4 w-4" />
+                <span>Unlock full report — ₹{priceInr}</span>
+              </>
+            )}
+          </button>
+          <p className="mt-2.5 text-[11px] text-[#52525B]">
+            One-time Razorpay payment · Unlocks all 6 report tabs &amp; exports
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PageSnapshotCard({ title, page, accent = false, isLocked = false }) {
   return (
     <div
       className={`rounded-2xl border bg-white p-5 sm:p-6 ${
@@ -153,7 +201,11 @@ function PageSnapshotCard({ title, page, accent = false }) {
         </div>
       </div>
 
-      <dl className="mt-4 space-y-2.5 text-xs">
+      <dl
+        className={`mt-4 space-y-2.5 text-xs ${
+          isLocked ? 'select-none blur-[4px] opacity-60' : ''
+        }`}
+      >
         <div className="rounded-lg bg-[#FAF9F6] px-3 py-2">
           <dt className="font-semibold text-[#52525B]">
             Title tag ({page.metadata.titleLength} chars)
@@ -216,7 +268,6 @@ function RobotsColumn({ label, page, highlight = false }) {
         </span>
       </div>
 
-      {/* Indexing & Rendering Diagnostics */}
       <div className="mt-4 grid grid-cols-1 gap-2 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3 text-xs sm:grid-cols-2">
         <div>
           <span className="text-[#52525B]">Raw HTML:</span>{' '}
@@ -302,23 +353,102 @@ function RobotsColumn({ label, page, highlight = false }) {
   );
 }
 
-export function ReportWorkspace({ audit }) {
+export function ReportWorkspace({ audit, onAuditUnlocked }) {
   const [activeTab, setActiveTab] = useState('overview');
   const [filter, setFilter] = useState('all');
   const [confidenceFilter, setConfidenceFilter] = useState('all');
   const [selectedCompIdx, setSelectedCompIdx] = useState(0);
+  const [paying, setPaying] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
 
   const { yourPage, competitors, gsc, scores, summary, checks, assets } = audit;
   const activeCompetitor = competitors[selectedCompIdx] || competitors[0];
+  const isLocked = Boolean(audit.locked);
+  const priceInr = audit.priceInr || 19;
 
   const filteredChecks = checks.filter((c) => {
     const statusOk =
-      filter === 'all' || (filter === 'gaps' && c.status === 'gap') || (filter === 'passed' && c.status === 'pass');
+      filter === 'all' ||
+      (filter === 'gaps' && c.status === 'gap') ||
+      (filter === 'passed' && c.status === 'pass');
     const confOk = confidenceFilter === 'all' || c.confidence === confidenceFilter;
     return statusOk && confOk;
   });
 
+  const handleUnlockPayment = async () => {
+    if (paying || !isLocked) return;
+    setPaying(true);
+    setPaymentError('');
+
+    try {
+      const orderRes = await fetch('/api/payment/create-order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ auditId: audit.id }),
+      });
+      const orderData = await orderRes.json();
+      if (!orderRes.ok) {
+        throw new Error(orderData.error || 'Could not initiate Razorpay order');
+      }
+
+      const Razorpay = await loadRazorpayCheckout();
+
+      const options = {
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency || 'INR',
+        name: 'RankStack',
+        description: `Full SEO & GEO Gap Report (${yourPage.hostname})`,
+        order_id: orderData.orderId,
+        theme: {
+          color: '#EE8137',
+        },
+        modal: {
+          ondismiss: () => {
+            setPaying(false);
+          },
+        },
+        handler: async (response) => {
+          try {
+            const verifyRes = await fetch('/api/payment/verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                sealedAudit: audit.sealedAudit,
+              }),
+            });
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok) {
+              throw new Error(verifyData.error || 'Payment verification failed');
+            }
+            setPaying(false);
+            if (onAuditUnlocked) {
+              onAuditUnlocked(verifyData.audit);
+            }
+          } catch (err) {
+            setPaying(false);
+            setPaymentError(err.message || 'Verification failed. Contact io.alokv@gmail.com.');
+          }
+        },
+      };
+
+      const rzp = new Razorpay(options);
+      rzp.on('payment.failed', (resp) => {
+        setPaying(false);
+        setPaymentError(resp?.error?.description || 'Payment failed. Please try again.');
+      });
+      rzp.open();
+    } catch (err) {
+      setPaying(false);
+      setPaymentError(err.message || 'Unable to start Razorpay checkout');
+    }
+  };
+
   const downloadMarkdown = () => {
+    if (isLocked) return;
     const blob = new Blob([assets.markdownReport], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -334,14 +464,71 @@ export function ReportWorkspace({ audit }) {
 
   return (
     <div className="space-y-6">
+      {/* Unlock Banner when report is masked */}
+      {isLocked && (
+        <div className="rounded-2xl border-2 border-[#EE8137] bg-[#FFF3EB] p-5 sm:p-6">
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
+                <Lock className="h-3 w-3" />
+                Preview masked · ₹{priceInr} per full audit
+              </div>
+              <h2 className="mt-2 text-lg font-extrabold text-[#18181B] sm:text-xl">
+                {summary.gapsCount} gaps detected — unlock exact fixes &amp; competitor breakdown for ₹{priceInr}
+              </h2>
+              <p className="mt-1 text-sm text-[#52525B]">
+                Pay once via Razorpay (UPI, Card, Netbanking) to reveal full fix guidance, competitor comparisons, broken link URLs, GSC 5–20 query targets, and copyable <span className="font-mono">robots.txt</span> / JSON-LD assets.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleUnlockPayment}
+              disabled={paying}
+              className="inline-flex h-12 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#EE8137] px-6 text-sm font-bold text-[#18181B] shadow-sm transition-colors hover:bg-[#D96B22] disabled:cursor-wait"
+            >
+              {paying ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Processing...</span>
+                </>
+              ) : (
+                <>
+                  <Lock className="h-4 w-4" />
+                  <span>Unlock full report — ₹{priceInr}</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          {paymentError && (
+            <div
+              role="alert"
+              className="mt-4 flex items-center gap-2 rounded-xl border border-[#B45309]/30 bg-white px-4 py-2.5 text-xs font-medium text-[#B45309]"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{paymentError}</span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Report Header Card */}
       <div className="rounded-2xl border border-[#EAE6E1] bg-white p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 border-b border-[#EAE6E1] pb-5 lg:flex-row lg:items-center">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="rounded-full bg-[#FFF3EB] px-2.5 py-0.5 font-semibold text-[#18181B]">
-                Live report
-              </span>
+              {isLocked ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FFFBEB] px-2.5 py-0.5 font-semibold text-[#B45309]">
+                  <Lock className="h-3 w-3" />
+                  Masked preview
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-semibold text-[#047857]">
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Unlocked{audit.payment?.paymentId ? ` (${audit.payment.paymentId})` : ''}
+                </span>
+              )}
               <span className="font-mono text-[#52525B]">
                 {new Date(audit.createdAt).toLocaleString()}
               </span>
@@ -366,12 +553,17 @@ export function ReportWorkspace({ audit }) {
             <button
               type="button"
               onClick={downloadMarkdown}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] px-3.5 text-xs font-semibold text-[#18181B] hover:border-[#EE8137]"
+              disabled={isLocked}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] px-3.5 text-xs font-semibold text-[#18181B] hover:border-[#EE8137] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
               Export .md
             </button>
-            <CopyButton text={JSON.stringify(audit, null, 2)} label="Copy JSON" />
+            <CopyButton
+              text={JSON.stringify(audit, null, 2)}
+              label="Copy JSON"
+              disabled={isLocked}
+            />
           </div>
         </div>
 
@@ -394,6 +586,9 @@ export function ReportWorkspace({ audit }) {
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{tab.label}</span>
+                  {isLocked && tab.id !== 'overview' && (
+                    <Lock className="h-3 w-3 opacity-60" />
+                  )}
                 </button>
               );
             })}
@@ -523,7 +718,11 @@ export function ReportWorkspace({ audit }) {
                           </span>
                           <div>
                             <p className="text-sm font-bold text-[#18181B]">{item.check}</p>
-                            <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+                            <p
+                              className={`mt-1 text-xs leading-relaxed text-[#52525B] ${
+                                isLocked ? 'select-none blur-[4px]' : ''
+                              }`}
+                            >
                               {item.fixGuidance}
                             </p>
                           </div>
@@ -545,12 +744,13 @@ export function ReportWorkspace({ audit }) {
               Side-by-side extracted page data
             </h3>
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <PageSnapshotCard title="Your page" page={yourPage} accent />
+              <PageSnapshotCard title="Your page" page={yourPage} accent isLocked={isLocked} />
               <PageSnapshotCard
                 title={`Competitor${
                   competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''
                 }`}
                 page={activeCompetitor}
+                isLocked={isLocked}
               />
             </div>
           </div>
@@ -558,464 +758,541 @@ export function ReportWorkspace({ audit }) {
       )}
 
       {/* TAB 2: GAP MATRIX */}
-      {activeTab === 'matrix' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-lg font-bold text-[#18181B]">Full comparison matrix</h3>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-xl border border-[#EAE6E1] bg-white p-1">
-                {[
-                  { id: 'all', label: `All (${checks.length})` },
-                  { id: 'gaps', label: `Gaps (${summary.gapsCount})` },
-                  { id: 'passed', label: `Passed (${summary.passedCount})` },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setFilter(t.id)}
-                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                      filter === t.id ? 'bg-[#FFF3EB] text-[#18181B]' : 'text-[#52525B]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+      {activeTab === 'matrix' &&
+        (isLocked ? (
+          <LockedSectionShell
+            title="Full Gap Matrix Locked"
+            description={`View exact Your Page vs Competitor values, fix guidance, and confidence tags for all ${summary.totalChecks} checks.`}
+            priceInr={priceInr}
+            paying={paying}
+            onUnlock={handleUnlockPayment}
+          >
+            <div className="space-y-3 p-6">
+              {checks.slice(0, 6).map((row) => (
+                <div key={row.id} className="flex justify-between rounded-xl border border-[#EAE6E1] p-4">
+                  <span>{row.check}</span>
+                  <span>{row.priority}</span>
+                </div>
+              ))}
+            </div>
+          </LockedSectionShell>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-lg font-bold text-[#18181B]">Full comparison matrix</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-[#EAE6E1] bg-white p-1">
+                  {[
+                    { id: 'all', label: `All (${checks.length})` },
+                    { id: 'gaps', label: `Gaps (${summary.gapsCount})` },
+                    { id: 'passed', label: `Passed (${summary.passedCount})` },
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setFilter(t.id)}
+                      className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                        filter === t.id ? 'bg-[#FFF3EB] text-[#18181B]' : 'text-[#52525B]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
 
-              <div className="inline-flex rounded-xl border border-[#EAE6E1] bg-white p-1">
-                {[
-                  { id: 'all', label: 'Any confidence' },
-                  { id: 'verified', label: 'Verified' },
-                  { id: 'likely', label: 'Likely' },
-                  { id: 'experiment', label: 'Experiment' },
-                ].map((cf) => (
-                  <button
-                    key={cf.id}
-                    type="button"
-                    onClick={() => setConfidenceFilter(cf.id)}
-                    className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                      confidenceFilter === cf.id ? 'bg-[#FFF3EB] text-[#18181B]' : 'text-[#52525B]'
-                    }`}
-                  >
-                    {cf.label}
-                  </button>
-                ))}
+                <div className="inline-flex rounded-xl border border-[#EAE6E1] bg-white p-1">
+                  {[
+                    { id: 'all', label: 'Any confidence' },
+                    { id: 'verified', label: 'Verified' },
+                    { id: 'likely', label: 'Likely' },
+                    { id: 'experiment', label: 'Experiment' },
+                  ].map((cf) => (
+                    <button
+                      key={cf.id}
+                      type="button"
+                      onClick={() => setConfidenceFilter(cf.id)}
+                      className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                        confidenceFilter === cf.id ? 'bg-[#FFF3EB] text-[#18181B]' : 'text-[#52525B]'
+                      }`}
+                    >
+                      {cf.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="hidden overflow-hidden rounded-2xl border border-[#EAE6E1] bg-white md:block">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-[#EAE6E1] bg-[#FAF9F6]">
-                  <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Check
-                  </th>
-                  <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Your page
-                  </th>
-                  <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Competitors
-                  </th>
-                  <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Fix guidance
-                  </th>
-                  <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Confidence
-                  </th>
-                  <th className="px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                    Priority
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EAE6E1]">
-                {filteredChecks.map((row) => (
-                  <tr key={row.id} className="hover:bg-[#FAF9F6]/60">
-                    <td className="px-5 py-4">
-                      <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#D96B22]">
+            <div className="hidden overflow-hidden rounded-2xl border border-[#EAE6E1] bg-white md:block">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[#EAE6E1] bg-[#FAF9F6]">
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                      Check
+                    </th>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                      Your page
+                    </th>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                      Competitors
+                    </th>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                      Fix guidance
+                    </th>
+                    <th className="px-5 py-3.5 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                      Confidence
+                    </th>
+                    <th className="px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                      Priority
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EAE6E1]">
+                  {filteredChecks.map((row) => (
+                    <tr key={row.id} className="hover:bg-[#FAF9F6]/60">
+                      <td className="px-5 py-4">
+                        <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#D96B22]">
+                          {row.category}
+                        </span>
+                        <span className="text-sm font-semibold text-[#18181B]">{row.check}</span>
+                      </td>
+                      <td className="px-5 py-4 text-sm text-[#52525B]">{row.yourValue}</td>
+                      <td className="px-5 py-4 text-sm text-[#18181B]">{row.competitorValue}</td>
+                      <td className="px-5 py-4 text-sm text-[#52525B]">{row.fixGuidance}</td>
+                      <td className="px-5 py-4">
+                        <ConfidenceBadge confidence={row.confidence} />
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <PriorityBadge status={row.status} label={row.priority} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="space-y-3 md:hidden">
+              {filteredChecks.map((row) => (
+                <div key={row.id} className="rounded-2xl border border-[#EAE6E1] bg-white p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D96B22]">
                         {row.category}
                       </span>
-                      <span className="text-sm font-semibold text-[#18181B]">{row.check}</span>
-                    </td>
-                    <td className="px-5 py-4 text-sm text-[#52525B]">{row.yourValue}</td>
-                    <td className="px-5 py-4 text-sm text-[#18181B]">{row.competitorValue}</td>
-                    <td className="px-5 py-4 text-sm text-[#52525B]">{row.fixGuidance}</td>
-                    <td className="px-5 py-4">
-                      <ConfidenceBadge confidence={row.confidence} />
-                    </td>
-                    <td className="px-5 py-4 text-right">
+                      <h4 className="text-sm font-bold text-[#18181B]">{row.check}</h4>
+                    </div>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
                       <PriorityBadge status={row.status} label={row.priority} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="space-y-3 md:hidden">
-            {filteredChecks.map((row) => (
-              <div key={row.id} className="rounded-2xl border border-[#EAE6E1] bg-white p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D96B22]">
-                      {row.category}
-                    </span>
-                    <h4 className="text-sm font-bold text-[#18181B]">{row.check}</h4>
+                      <ConfidenceBadge confidence={row.confidence} />
+                    </div>
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <PriorityBadge status={row.status} label={row.priority} />
-                    <ConfidenceBadge confidence={row.confidence} />
+                  <div className="mt-3 space-y-1.5 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3 text-xs">
+                    <p>
+                      <strong>Your page:</strong> {row.yourValue}
+                    </p>
+                    <p>
+                      <strong>Competitors:</strong> {row.competitorValue}
+                    </p>
+                    <p>
+                      <strong>Guidance:</strong> {row.fixGuidance}
+                    </p>
                   </div>
                 </div>
-                <div className="mt-3 space-y-1.5 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3 text-xs">
+              ))}
+            </div>
+          </div>
+        ))}
+
+      {/* TAB 3: SEARCH CONSOLE STRIKING-DISTANCE WINS */}
+      {activeTab === 'gsc' &&
+        (isLocked ? (
+          <LockedSectionShell
+            title="Search Console Striking-Distance Wins Locked"
+            description="Unlock exact position 5–20 query wins, impressions, CTR, and which headings or titles are missing those queries."
+            priceInr={priceInr}
+            paying={paying}
+            onUnlock={handleUnlockPayment}
+          >
+            <div className="space-y-3 p-6">
+              <div className="h-12 rounded-xl bg-[#FAF9F6]" />
+              <div className="h-12 rounded-xl bg-[#FAF9F6]" />
+              <div className="h-12 rounded-xl bg-[#FAF9F6]" />
+            </div>
+          </LockedSectionShell>
+        ) : (
+          <div className="space-y-6">
+            {!gsc ? (
+              <div className="rounded-2xl border border-dashed border-[#EAE6E1] bg-white p-8 text-center">
+                <FileSpreadsheet className="mx-auto h-9 w-9 text-[#EE8137]" />
+                <h3 className="mt-3 text-lg font-bold text-[#18181B]">
+                  No Search Console data attached to this audit
+                </h3>
+                <p className="mx-auto mt-1.5 max-w-lg text-sm text-[#52525B]">
+                  Expand <strong className="text-[#18181B]">Add Google Search Console data</strong> in the runner above and paste or upload your <span className="font-mono">Queries.csv</span> export to surface high-impression queries sitting at positions 5–20.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {[
+                    { label: 'Queries imported', value: gsc.totalQueries },
+                    { label: 'Total impressions', value: gsc.totalImpressions.toLocaleString() },
+                    { label: 'Total clicks', value: gsc.totalClicks.toLocaleString() },
+                    { label: 'Striking-distance (5–20)', value: gsc.strikingDistanceCount },
+                  ].map((stat) => (
+                    <div key={stat.label} className="rounded-2xl border border-[#EAE6E1] bg-white p-4">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
+                        {stat.label}
+                      </span>
+                      <p className="mt-1.5 font-mono text-2xl font-bold text-[#18181B]">{stat.value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-lg font-bold text-[#18181B]">
+                        Easy wins: High-impression queries at positions 5–20
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[#52525B]">
+                        Cross-referenced live against your page&apos;s Title, H1, H2/H3 headings, and body text.
+                      </p>
+                    </div>
+                    <ConfidenceBadge confidence="verified" />
+                  </div>
+
+                  {gsc.strikingDistance.length === 0 ? (
+                    <p className="mt-4 text-sm text-[#52525B]">
+                      No queries found between positions 5 and 20 in the uploaded data.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="mt-4 hidden overflow-hidden rounded-xl border border-[#EAE6E1] md:block">
+                        <table className="w-full border-collapse text-left">
+                          <thead>
+                            <tr className="border-b border-[#EAE6E1] bg-[#FAF9F6]">
+                              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                                Query
+                              </th>
+                              <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                                Impr.
+                              </th>
+                              <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                                Clicks
+                              </th>
+                              <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                                CTR
+                              </th>
+                              <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                                Pos.
+                              </th>
+                              <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                                On-page coverage
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#EAE6E1]">
+                            {gsc.strikingDistance.map((q) => (
+                              <tr key={q.query}>
+                                <td className="px-4 py-3 font-mono text-xs font-semibold text-[#18181B]">
+                                  {q.query}
+                                </td>
+                                <td className="px-4 py-3 text-right font-mono text-xs text-[#18181B]">
+                                  {q.impressions.toLocaleString()}
+                                </td>
+                                <td className="px-4 py-3 text-right font-mono text-xs text-[#52525B]">
+                                  {q.clicks}
+                                </td>
+                                <td className="px-4 py-3 text-right font-mono text-xs text-[#52525B]">
+                                  {q.ctr}%
+                                </td>
+                                <td className="px-4 py-3 text-right font-mono text-xs font-bold text-[#D96B22]">
+                                  {q.position}
+                                </td>
+                                <td className="px-4 py-3 text-xs">
+                                  {q.missingFrom.length === 0 ? (
+                                    <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-semibold text-[#047857]">
+                                      Covered in Title, H1 &amp; H2s
+                                    </span>
+                                  ) : (
+                                    <span className="rounded-full bg-[#FFFBEB] px-2.5 py-0.5 font-semibold text-[#B45309]">
+                                      Missing from: {q.missingFrom.join(', ')}
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div className="mt-4 space-y-3 md:hidden">
+                        {gsc.strikingDistance.map((q) => (
+                          <div key={q.query} className="rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3.5 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono font-bold text-[#18181B]">{q.query}</span>
+                              <span className="font-mono font-bold text-[#D96B22]">Pos {q.position}</span>
+                            </div>
+                            <p className="mt-1.5 text-[#52525B]">
+                              {q.impressions.toLocaleString()} impr · {q.clicks} clicks · {q.ctr}% CTR
+                            </p>
+                            <p className="mt-1.5 font-semibold text-[#B45309]">
+                              {q.missingFrom.length
+                                ? `Missing from: ${q.missingFrom.join(', ')}`
+                                : 'Covered on page'}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        ))}
+
+      {/* TAB 4: STRUCTURE DIFF */}
+      {activeTab === 'structure' &&
+        (isLocked ? (
+          <LockedSectionShell
+            title="Side-by-Side Structure Diff Locked"
+            description="Unlock full extracted H1–H3 heading outlines, opening lead paragraphs, link counts, and image alt counts for both sides."
+            priceInr={priceInr}
+            paying={paying}
+            onUnlock={handleUnlockPayment}
+          >
+            <div className="grid grid-cols-2 gap-6 p-6">
+              <div className="h-48 rounded-xl bg-[#FAF9F6]" />
+              <div className="h-48 rounded-xl bg-[#FAF9F6]" />
+            </div>
+          </LockedSectionShell>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {[
+              { label: 'Your page', page: yourPage, highlight: true },
+              {
+                label: `Competitor${
+                  competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''
+                }`,
+                page: activeCompetitor,
+                highlight: false,
+              },
+            ].map(({ label, page, highlight }) => (
+              <div
+                key={page.finalUrl}
+                className={`rounded-2xl border bg-white p-6 ${
+                  highlight ? 'border-[#EE8137]' : 'border-[#EAE6E1]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded-full bg-[#FFF3EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#18181B]">
+                    {label}
+                  </span>
+                  <span className="font-mono text-xs text-[#52525B]">
+                    {page.structure.internalLinks} int / {page.structure.externalLinks} ext links
+                  </span>
+                </div>
+                <h3 className="mt-2 truncate font-mono text-sm font-bold text-[#18181B]">
+                  {page.hostname}
+                </h3>
+
+                <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3 text-center text-xs">
+                  <div>
+                    <span className="block text-[#52525B]">Words</span>
+                    <strong className="font-mono text-sm text-[#18181B]">
+                      {page.structure.wordCount}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="block text-[#52525B]">Tables / Lists</span>
+                    <strong className="font-mono text-sm text-[#18181B]">
+                      {page.structure.tableCount} / {page.structure.listCount}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="block text-[#52525B]">Q Headings</span>
+                    <strong className="font-mono text-sm text-[#18181B]">
+                      {page.structure.questionHeadings}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="mt-4 space-y-2 text-xs">
                   <p>
-                    <strong>Your page:</strong> {row.yourValue}
+                    <strong className="text-[#52525B]">Title ({page.metadata.titleLength}c):</strong>{' '}
+                    <span className="text-[#18181B]">{page.metadata.title || 'Missing'}</span>
                   </p>
                   <p>
-                    <strong>Competitors:</strong> {row.competitorValue}
+                    <strong className="text-[#52525B]">
+                      Description ({page.metadata.metaDescriptionLength}c):
+                    </strong>{' '}
+                    <span className="text-[#18181B]">
+                      {page.metadata.metaDescription || 'Missing'}
+                    </span>
                   </p>
                   <p>
-                    <strong>Guidance:</strong> {row.fixGuidance}
+                    <strong className="text-[#52525B]">Schemas:</strong>{' '}
+                    <span className="font-mono text-[#18181B]">
+                      {page.schema.types.length ? page.schema.types.join(', ') : 'None'}
+                    </span>
                   </p>
+                  <p>
+                    <strong className="text-[#52525B]">Images missing alt:</strong>{' '}
+                    <span className="font-mono text-[#18181B]">
+                      {page.structure.imagesMissingAlt} / {page.structure.imagesTotal}
+                    </span>
+                  </p>
+                  {page.structure.leadSample && (
+                    <div className="rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3">
+                      <strong className="block text-[#52525B]">Opening paragraph detected:</strong>
+                      <span className="mt-1 block leading-relaxed text-[#18181B]">
+                        “{page.structure.leadSample}”
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 border-t border-[#EAE6E1] pt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-[#52525B]">
+                    Extracted H1–H3 outline ({page.structure.headings.length})
+                  </p>
+                  <div className="mt-2 max-h-64 space-y-1.5 overflow-y-auto pr-1 text-xs">
+                    {page.structure.headings.length === 0 ? (
+                      <p className="text-[#52525B]">No H1–H3 headings detected in raw HTML.</p>
+                    ) : (
+                      page.structure.headings.map((h, i) => (
+                        <div
+                          key={i}
+                          className="flex items-start gap-2 rounded-lg bg-[#FAF9F6] px-2.5 py-1.5"
+                        >
+                          <span className="shrink-0 rounded border border-[#EAE6E1] bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#D96B22]">
+                            {h.tag}
+                          </span>
+                          <span className="text-[#18181B]">{h.text}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* TAB 3: SEARCH CONSOLE STRIKING-DISTANCE WINS */}
-      {activeTab === 'gsc' && (
-        <div className="space-y-6">
-          {!gsc ? (
-            <div className="rounded-2xl border border-dashed border-[#EAE6E1] bg-white p-8 text-center">
-              <FileSpreadsheet className="mx-auto h-9 w-9 text-[#EE8137]" />
-              <h3 className="mt-3 text-lg font-bold text-[#18181B]">
-                No Search Console data attached to this audit
-              </h3>
-              <p className="mx-auto mt-1.5 max-w-lg text-sm text-[#52525B]">
-                Expand <strong className="text-[#18181B]">Add Google Search Console data</strong> in the runner above and paste or upload your <span className="font-mono">Queries.csv</span> export to surface high-impression queries sitting at positions 5–20.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                {[
-                  { label: 'Queries imported', value: gsc.totalQueries },
-                  { label: 'Total impressions', value: gsc.totalImpressions.toLocaleString() },
-                  { label: 'Total clicks', value: gsc.totalClicks.toLocaleString() },
-                  { label: 'Striking-distance (5–20)', value: gsc.strikingDistanceCount },
-                ].map((stat) => (
-                  <div key={stat.label} className="rounded-2xl border border-[#EAE6E1] bg-white p-4">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
-                      {stat.label}
-                    </span>
-                    <p className="mt-1.5 font-mono text-2xl font-bold text-[#18181B]">{stat.value}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-lg font-bold text-[#18181B]">
-                      Easy wins: High-impression queries at positions 5–20
-                    </h3>
-                    <p className="mt-0.5 text-xs text-[#52525B]">
-                      Cross-referenced live against your page&apos;s Title, H1, H2/H3 headings, and body text.
-                    </p>
-                  </div>
-                  <ConfidenceBadge confidence="verified" />
-                </div>
-
-                {gsc.strikingDistance.length === 0 ? (
-                  <p className="mt-4 text-sm text-[#52525B]">
-                    No queries found between positions 5 and 20 in the uploaded data.
-                  </p>
-                ) : (
-                  <>
-                    <div className="mt-4 hidden overflow-hidden rounded-xl border border-[#EAE6E1] md:block">
-                      <table className="w-full border-collapse text-left">
-                        <thead>
-                          <tr className="border-b border-[#EAE6E1] bg-[#FAF9F6]">
-                            <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                              Query
-                            </th>
-                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                              Impr.
-                            </th>
-                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                              Clicks
-                            </th>
-                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                              CTR
-                            </th>
-                            <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                              Pos.
-                            </th>
-                            <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                              On-page coverage
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#EAE6E1]">
-                          {gsc.strikingDistance.map((q) => (
-                            <tr key={q.query}>
-                              <td className="px-4 py-3 font-mono text-xs font-semibold text-[#18181B]">
-                                {q.query}
-                              </td>
-                              <td className="px-4 py-3 text-right font-mono text-xs text-[#18181B]">
-                                {q.impressions.toLocaleString()}
-                              </td>
-                              <td className="px-4 py-3 text-right font-mono text-xs text-[#52525B]">
-                                {q.clicks}
-                              </td>
-                              <td className="px-4 py-3 text-right font-mono text-xs text-[#52525B]">
-                                {q.ctr}%
-                              </td>
-                              <td className="px-4 py-3 text-right font-mono text-xs font-bold text-[#D96B22]">
-                                {q.position}
-                              </td>
-                              <td className="px-4 py-3 text-xs">
-                                {q.missingFrom.length === 0 ? (
-                                  <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 font-semibold text-[#047857]">
-                                    Covered in Title, H1 &amp; H2s
-                                  </span>
-                                ) : (
-                                  <span className="rounded-full bg-[#FFFBEB] px-2.5 py-0.5 font-semibold text-[#B45309]">
-                                    Missing from: {q.missingFrom.join(', ')}
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    <div className="mt-4 space-y-3 md:hidden">
-                      {gsc.strikingDistance.map((q) => (
-                        <div key={q.query} className="rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3.5 text-xs">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono font-bold text-[#18181B]">{q.query}</span>
-                            <span className="font-mono font-bold text-[#D96B22]">Pos {q.position}</span>
-                          </div>
-                          <p className="mt-1.5 text-[#52525B]">
-                            {q.impressions.toLocaleString()} impr · {q.clicks} clicks · {q.ctr}% CTR
-                          </p>
-                          <p className="mt-1.5 font-semibold text-[#B45309]">
-                            {q.missingFrom.length
-                              ? `Missing from: ${q.missingFrom.join(', ')}`
-                              : 'Covered on page'}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* TAB 4: STRUCTURE DIFF */}
-      {activeTab === 'structure' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {[
-            { label: 'Your page', page: yourPage, highlight: true },
-            {
-              label: `Competitor${
-                competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''
-              }`,
-              page: activeCompetitor,
-              highlight: false,
-            },
-          ].map(({ label, page, highlight }) => (
-            <div
-              key={page.finalUrl}
-              className={`rounded-2xl border bg-white p-6 ${
-                highlight ? 'border-[#EE8137]' : 'border-[#EAE6E1]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-full bg-[#FFF3EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#18181B]">
-                  {label}
-                </span>
-                <span className="font-mono text-xs text-[#52525B]">
-                  {page.structure.internalLinks} int / {page.structure.externalLinks} ext links
-                </span>
-              </div>
-              <h3 className="mt-2 truncate font-mono text-sm font-bold text-[#18181B]">
-                {page.hostname}
-              </h3>
-
-              <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3 text-center text-xs">
-                <div>
-                  <span className="block text-[#52525B]">Words</span>
-                  <strong className="font-mono text-sm text-[#18181B]">
-                    {page.structure.wordCount}
-                  </strong>
-                </div>
-                <div>
-                  <span className="block text-[#52525B]">Tables / Lists</span>
-                  <strong className="font-mono text-sm text-[#18181B]">
-                    {page.structure.tableCount} / {page.structure.listCount}
-                  </strong>
-                </div>
-                <div>
-                  <span className="block text-[#52525B]">Q Headings</span>
-                  <strong className="font-mono text-sm text-[#18181B]">
-                    {page.structure.questionHeadings}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="mt-4 space-y-2 text-xs">
-                <p>
-                  <strong className="text-[#52525B]">Title ({page.metadata.titleLength}c):</strong>{' '}
-                  <span className="text-[#18181B]">{page.metadata.title || 'Missing'}</span>
-                </p>
-                <p>
-                  <strong className="text-[#52525B]">
-                    Description ({page.metadata.metaDescriptionLength}c):
-                  </strong>{' '}
-                  <span className="text-[#18181B]">
-                    {page.metadata.metaDescription || 'Missing'}
-                  </span>
-                </p>
-                <p>
-                  <strong className="text-[#52525B]">Schemas:</strong>{' '}
-                  <span className="font-mono text-[#18181B]">
-                    {page.schema.types.length ? page.schema.types.join(', ') : 'None'}
-                  </span>
-                </p>
-                <p>
-                  <strong className="text-[#52525B]">Images missing alt:</strong>{' '}
-                  <span className="font-mono text-[#18181B]">
-                    {page.structure.imagesMissingAlt} / {page.structure.imagesTotal}
-                  </span>
-                </p>
-                {page.structure.leadSample && (
-                  <div className="rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-3">
-                    <strong className="block text-[#52525B]">Opening paragraph detected:</strong>
-                    <span className="mt-1 block leading-relaxed text-[#18181B]">
-                      “{page.structure.leadSample}”
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-4 border-t border-[#EAE6E1] pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#52525B]">
-                  Extracted H1–H3 outline ({page.structure.headings.length})
-                </p>
-                <div className="mt-2 max-h-64 space-y-1.5 overflow-y-auto pr-1 text-xs">
-                  {page.structure.headings.length === 0 ? (
-                    <p className="text-[#52525B]">No H1–H3 headings detected in raw HTML.</p>
-                  ) : (
-                    page.structure.headings.map((h, i) => (
-                      <div
-                        key={i}
-                        className="flex items-start gap-2 rounded-lg bg-[#FAF9F6] px-2.5 py-1.5"
-                      >
-                        <span className="shrink-0 rounded border border-[#EAE6E1] bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#D96B22]">
-                          {h.tag}
-                        </span>
-                        <span className="text-[#18181B]">{h.text}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+        ))}
 
       {/* TAB 5: INDEXING, BOTS & TECH */}
-      {activeTab === 'bots' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <RobotsColumn label="Your site" page={yourPage} highlight />
-            <RobotsColumn
-              label={`Competitor${
-                competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''
-              }`}
-              page={activeCompetitor}
-            />
-          </div>
-
-          {/* Broken Links Health Card */}
-          <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Link2Off className="h-4 w-4 text-[#EE8137]" />
-                <h3 className="text-base font-bold text-[#18181B]">
-                  Live Link Health Check (Your Page)
-                </h3>
-              </div>
-              <span className="font-mono text-xs text-[#52525B]">
-                {checkedLinksCount} unique links probed
-                {restrictedLinks.length > 0 ? ` · ${restrictedLinks.length} bot-restricted (403/429)` : ''}
-              </span>
+      {activeTab === 'bots' &&
+        (isLocked ? (
+          <LockedSectionShell
+            title="Indexing, AI Bots & Broken Links Locked"
+            description="Unlock side-by-side robots.txt bot rules, canonical mismatch details, JS rendering diagnostics, and broken link URLs."
+            priceInr={priceInr}
+            paying={paying}
+            onUnlock={handleUnlockPayment}
+          >
+            <div className="grid grid-cols-2 gap-6 p-6">
+              <div className="h-52 rounded-xl bg-[#FAF9F6]" />
+              <div className="h-52 rounded-xl bg-[#FAF9F6]" />
+            </div>
+          </LockedSectionShell>
+        ) : (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <RobotsColumn label="Your site" page={yourPage} highlight />
+              <RobotsColumn
+                label={`Competitor${
+                  competitors.length > 1 ? ` (${selectedCompIdx + 1}/${competitors.length})` : ''
+                }`}
+                page={activeCompetitor}
+              />
             </div>
 
-            {checkedLinksCount === 0 ? (
-              <p className="mt-3 text-sm text-[#52525B]">
-                No HTTP/HTTPS links were found in the raw HTML to probe.
-              </p>
-            ) : brokenLinks.length === 0 ? (
-              <div className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#ECFDF5] px-4 py-2.5 text-xs font-semibold text-[#047857]">
-                <CheckCircle2 className="h-4 w-4" />
-                All {checkedLinksCount} checked links responded cleanly (0 broken 404/5xx links found).
+            {/* Broken Links Health Card */}
+            <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Link2Off className="h-4 w-4 text-[#EE8137]" />
+                  <h3 className="text-base font-bold text-[#18181B]">
+                    Live Link Health Check (Your Page)
+                  </h3>
+                </div>
+                <span className="font-mono text-xs text-[#52525B]">
+                  {checkedLinksCount} unique links probed
+                  {restrictedLinks.length > 0
+                    ? ` · ${restrictedLinks.length} bot-restricted (403/429)`
+                    : ''}
+                </span>
               </div>
-            ) : (
-              <div className="mt-4 space-y-2">
-                {brokenLinks.map((bl) => (
-                  <div
-                    key={bl.url}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B45309]/25 bg-[#FFFBEB] px-4 py-2.5 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <span className="font-mono font-bold text-[#18181B] break-all">{bl.url}</span>
-                      <span className="ml-2 text-[#52525B]">({bl.type})</span>
+
+              {checkedLinksCount === 0 ? (
+                <p className="mt-3 text-sm text-[#52525B]">
+                  No HTTP/HTTPS links were found in the raw HTML to probe.
+                </p>
+              ) : brokenLinks.length === 0 ? (
+                <div className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#ECFDF5] px-4 py-2.5 text-xs font-semibold text-[#047857]">
+                  <CheckCircle2 className="h-4 w-4" />
+                  All {checkedLinksCount} checked links responded cleanly (0 broken 404/5xx links found).
+                </div>
+              ) : (
+                <div className="mt-4 space-y-2">
+                  {brokenLinks.map((bl) => (
+                    <div
+                      key={bl.url}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#B45309]/25 bg-[#FFFBEB] px-4 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <span className="break-all font-mono font-bold text-[#18181B]">{bl.url}</span>
+                        <span className="ml-2 text-[#52525B]">({bl.type})</span>
+                      </div>
+                      <span className="font-mono font-semibold text-[#B45309]">{bl.error}</span>
                     </div>
-                    <span className="font-mono font-semibold text-[#B45309]">{bl.error}</span>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        ))}
 
       {/* TAB 6: DEPLOYABLE ASSETS */}
-      {activeTab === 'assets' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-[#18181B]">
-                Recommended <span className="font-mono text-sm">robots.txt</span>
-              </h3>
-              <CopyButton text={assets.recommendedRobotsTxt} label="Copy robots.txt" />
+      {activeTab === 'assets' &&
+        (isLocked ? (
+          <LockedSectionShell
+            title="Deployable Technical Assets Locked"
+            description="Unlock your ready-to-paste optimised robots.txt, tailored JSON-LD schema snippet, and full Markdown audit export."
+            priceInr={priceInr}
+            paying={paying}
+            onUnlock={handleUnlockPayment}
+          >
+            <div className="grid grid-cols-2 gap-6 p-6">
+              <div className="h-44 rounded-xl bg-[#FAF9F6]" />
+              <div className="h-44 rounded-xl bg-[#FAF9F6]" />
             </div>
-            <pre className="mt-4 max-h-80 overflow-auto rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-4 font-mono text-xs leading-relaxed text-[#18181B]">
-              {assets.recommendedRobotsTxt}
-            </pre>
-          </div>
+          </LockedSectionShell>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-[#18181B]">
+                  Recommended <span className="font-mono text-sm">robots.txt</span>
+                </h3>
+                <CopyButton text={assets.recommendedRobotsTxt} label="Copy robots.txt" />
+              </div>
+              <pre className="mt-4 max-h-80 overflow-auto rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-4 font-mono text-xs leading-relaxed text-[#18181B]">
+                {assets.recommendedRobotsTxt}
+              </pre>
+            </div>
 
-          <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-[#18181B]">Suggested JSON-LD Schema</h3>
-              <CopyButton text={assets.suggestedJsonLd} label="Copy JSON-LD" />
+            <div className="rounded-2xl border border-[#EAE6E1] bg-white p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-[#18181B]">Suggested JSON-LD Schema</h3>
+                <CopyButton text={assets.suggestedJsonLd} label="Copy JSON-LD" />
+              </div>
+              <pre className="mt-4 max-h-80 overflow-auto rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-4 font-mono text-xs leading-relaxed text-[#18181B]">
+                {assets.suggestedJsonLd}
+              </pre>
             </div>
-            <pre className="mt-4 max-h-80 overflow-auto rounded-xl border border-[#EAE6E1] bg-[#FAF9F6] p-4 font-mono text-xs leading-relaxed text-[#18181B]">
-              {assets.suggestedJsonLd}
-            </pre>
           </div>
-        </div>
-      )}
+        ))}
     </div>
   );
 }

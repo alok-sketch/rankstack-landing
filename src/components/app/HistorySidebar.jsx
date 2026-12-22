@@ -1,4 +1,4 @@
-import { Clock, Trash2 } from 'lucide-react';
+import { Clock, Lock, Trash2, Unlock } from 'lucide-react';
 
 export function HistorySidebar({ audits, activeAuditId, onSelectAudit, onDeleteAudit }) {
   return (
@@ -37,9 +37,16 @@ export function HistorySidebar({ audits, activeAuditId, onSelectAudit, onDeleteA
                   onClick={() => onSelectAudit(item.id)}
                   className="min-w-0 flex-1 cursor-pointer text-left"
                 >
-                  <p className="truncate font-mono text-xs font-semibold text-[#18181B]">
-                    {item.yourHost}
-                  </p>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <p className="truncate font-mono text-xs font-semibold text-[#18181B]">
+                      {item.yourHost}
+                    </p>
+                    {item.locked ? (
+                      <Lock className="h-3 w-3 shrink-0 text-[#B45309]" title="Locked (₹19)" />
+                    ) : (
+                      <Unlock className="h-3 w-3 shrink-0 text-[#047857]" title="Unlocked" />
+                    )}
+                  </div>
                   <p className="mt-0.5 truncate text-[11px] text-[#52525B]">
                     vs {item.competitorHosts.join(', ')}
                   </p>
@@ -67,4 +74,3 @@ export function HistorySidebar({ audits, activeAuditId, onSelectAudit, onDeleteA
     </aside>
   );
 }
-

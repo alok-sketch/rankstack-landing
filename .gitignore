@@ -13,6 +13,11 @@ logs
 *.log
 npm-debug.log*
 
+# Environment secrets
+.env
+.env.*
+!.env.example
+
 # Editor & OS files
 .DS_Store
 .vscode/*

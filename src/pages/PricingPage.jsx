@@ -3,33 +3,33 @@ import { Check, ArrowRight, AlertCircle, CheckCircle2, Mail } from 'lucide-react
 import { usePageMeta } from '../lib/usePageMeta';
 
 const FREE_ITEMS = [
-  'Single page vs competitor comparison',
-  'Page structure, metadata & JSON-LD schema audit',
-  'Prioritised fix list ranked by impact',
-  'No account required',
+  'Free parity score & gap summary preview',
+  'Full side-by-side comparison & fix guidance for ₹19',
+  'Indexing, canonical, broken links & AI bot checks',
+  'Search Console (pos 5–20) matching & Markdown/JSON-LD export',
 ];
 
 const PRO_ITEMS = [
-  'Compare against up to 5 competitors at once',
+  'Unlimited unlocked audits without per-report checkout',
   'AI search crawler verification (OAI-SearchBot, PerplexityBot)',
   'Content gap ideas & section blueprints',
   'Automated monthly re-audits & drift alerts',
 ];
 
 const MATRIX_ROWS = [
-  { feature: 'Side-by-side URL gap audit', free: '1 competitor', pro: 'Up to 5 competitors' },
-  { feature: 'Structure, metadata & schema checks', free: 'Included', pro: 'Included' },
-  { feature: 'Prioritised fix queue', free: 'Included', pro: 'Included + export' },
-  { feature: 'AI crawler & rendering checks', free: '—', pro: 'Coming soon' },
-  { feature: 'Content ideas & fan-out topics', free: '—', pro: 'Coming soon' },
+  { feature: 'Side-by-side URL gap audit', free: 'Free preview · ₹19 unlock', pro: 'Included' },
+  { feature: 'Structure, metadata & schema checks', free: 'Included on unlock', pro: 'Included' },
+  { feature: 'Indexing, canonical & broken link checks', free: 'Included on unlock', pro: 'Included' },
+  { feature: 'Search Console (pos 5–20) matching', free: 'Included on unlock', pro: 'Included' },
+  { feature: 'Deployable robots.txt & JSON-LD export', free: 'Included on unlock', pro: 'Included' },
   { feature: 'Monthly tracking & alerts', free: '—', pro: 'Coming soon' },
 ];
 
 export function PricingPage({ onRunAuditClick }) {
   usePageMeta({
-    title: 'Pricing — Free & Pro Plans | RankStack',
+    title: 'Pricing — ₹19 Per Audit & Pro Plans | RankStack',
     description:
-      'Start with a free page-vs-competitor SEO & GEO audit. Join the waitlist for Pro features including AI crawler checks and monthly tracking.',
+      'Run a free preview audit and unlock full SEO & GEO fixes for ₹19 per report via Razorpay. Pro subscriptions coming soon.',
     path: '/pricing',
   });
 
@@ -59,7 +59,7 @@ export function PricingPage({ onRunAuditClick }) {
             Simple plans built around clear audits.
           </h1>
           <p className="mt-3 text-base text-[#52525B]">
-            Run single-page comparisons free today. Pro pricing will be announced before launch.
+            Preview your parity score free, then unlock the full report for ₹19 via Razorpay. Pro plans will launch soon.
           </p>
         </div>
 
@@ -68,15 +68,17 @@ export function PricingPage({ onRunAuditClick }) {
           <article className="card-hover flex flex-col justify-between rounded-2xl border border-[#EAE6E1] bg-white p-7">
             <div>
               <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-[#18181B]">Free</h2>
+                <h2 className="text-xl font-bold text-[#18181B]">Pay per audit</h2>
                 <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#047857]">
                   Available now
                 </span>
               </div>
-              {/* Prices stay blank until decided */}
-              <div className="mt-4 h-9 border-b border-dashed border-[#EAE6E1]" aria-label="Pricing to be announced" />
+              <div className="mt-4 flex items-baseline gap-1.5 border-b border-dashed border-[#EAE6E1] pb-3">
+                <span className="font-mono text-3xl font-extrabold text-[#18181B]">₹19</span>
+                <span className="text-xs font-medium text-[#52525B]">/ unlocked report</span>
+              </div>
               <p className="mt-4 text-sm text-[#52525B]">
-                Inspect one page against a competitor and see what to fix first.
+                Run a live comparison and preview your score free. Pay ₹19 via Razorpay to unlock full fixes &amp; assets.
               </p>
               <ul className="mt-6 space-y-3 text-sm text-[#18181B]">
                 {FREE_ITEMS.map((item) => (

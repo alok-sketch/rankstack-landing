@@ -3,10 +3,10 @@ import { Reveal } from './Reveal';
 import { Link } from '../lib/router';
 
 const FREE_FEATURES = [
-  'Single page vs competitor comparison',
-  'Page structure, metadata & schema checks',
-  'Prioritised fix list with clear impact labels',
-  'No account required to run an audit',
+  'Free masked preview with parity score & gap counts',
+  'Full 14+ check comparison & fix guidance for ₹19',
+  'Indexing, canonical, broken links & AI bot audit',
+  'Search Console (pos 5–20) matching & JSON-LD export',
 ];
 
 const PRO_FEATURES = [
@@ -29,7 +29,7 @@ export function Pricing({ onRunAuditClick }) {
               How much does RankStack cost?
             </h2>
             <p className="mt-3 text-base text-[#52525B]">
-              Run instant comparisons today while Pro workflows roll out.
+              Preview your parity score free. Unlock the full fix report for ₹19 per audit via Razorpay.
             </p>
           </div>
         </Reveal>
@@ -40,17 +40,19 @@ export function Pricing({ onRunAuditClick }) {
             <article className="card-hover flex h-full flex-col justify-between rounded-2xl border border-[#EAE6E1] bg-white p-7">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xl font-bold text-[#18181B]">Free</h3>
+                  <h3 className="text-xl font-bold text-[#18181B]">Pay per audit</h3>
                   <span className="rounded-full bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#047857]">
                     Available now
                   </span>
                 </div>
 
-                {/* Price intentionally left blank until decided */}
-                <div className="mt-4 h-9 border-b border-dashed border-[#EAE6E1]" aria-label="Pricing to be announced" />
+                <div className="mt-4 flex items-baseline gap-1.5 border-b border-dashed border-[#EAE6E1] pb-3">
+                  <span className="font-mono text-3xl font-extrabold text-[#18181B]">₹19</span>
+                  <span className="text-xs font-medium text-[#52525B]">/ unlocked report</span>
+                </div>
 
                 <p className="mt-4 text-sm leading-relaxed text-[#52525B]">
-                  Everything needed to compare your page against a competitor and spot your biggest fixes.
+                  Run an audit and preview your parity score for free—pay ₹19 via Razorpay only when you want the full fix report.
                 </p>
 
                 <ul className="mt-6 space-y-3 text-sm text-[#18181B]">

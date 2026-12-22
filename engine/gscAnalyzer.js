@@ -172,3 +172,4 @@ export function analyzeGscData(rawInput, yourPage) {
     lowCtrTop10,
   };
 }
+

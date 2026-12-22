@@ -89,7 +89,10 @@ export function AppPage({ initialAudit }) {
             />
 
             {activeAudit ? (
-              <ReportWorkspace audit={activeAudit} />
+              <ReportWorkspace
+                audit={activeAudit}
+                onAuditUnlocked={handleAuditCreated}
+              />
             ) : (
               <div className="rounded-2xl border border-dashed border-[#EAE6E1] bg-white p-10 text-center">
                 <img

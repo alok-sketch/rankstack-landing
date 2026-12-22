@@ -50,5 +50,6 @@ export function toAuditSummaryList(audits) {
     parityScore: item.scores?.overallParity ?? 0,
     gapCount: item.summary?.gapsCount ?? 0,
     passedCount: item.summary?.passedCount ?? 0,
+    locked: Boolean(item.locked),
   }));
 }

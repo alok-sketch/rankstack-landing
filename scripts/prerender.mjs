@@ -249,9 +249,9 @@ const ROUTES = [
   },
   {
     path: '/pricing',
-    title: 'Pricing — Free & Pro Plans | RankStack',
+    title: 'Pricing — ₹19 Per Audit & Pro Plans | RankStack',
     description:
-      'Start with a free page-vs-competitor SEO & GEO audit. Join the waitlist for Pro features including AI crawler checks and monthly tracking.',
+      'Run a free preview audit and unlock full SEO & GEO fixes for ₹19 per report via Razorpay. Pro subscriptions coming soon.',
     schema: (r) => [
       ORG_NODE,
       WEBSITE_NODE,

@@ -1,6 +1,7 @@
 import { validatePublicUrl } from '../engine/urlSafety.js';
 import { analyzePage } from '../engine/pageAnalyzer.js';
 import { buildGapReport } from '../engine/gapEngine.js';
+import { AUDIT_PRICE_INR, maskAuditReport, sealReport } from '../engine/paymentSeal.js';
 
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
@@ -41,8 +42,18 @@ export default async function handler(req, res) {
       ...safeCompetitorUrls.map((u) => analyzePage(u, { checkLinks: false })),
     ]);
 
-    const report = buildGapReport(yourPage, competitors, gscData || null);
-    return res.status(200).json({ audit: report });
+    const fullReport = buildGapReport(yourPage, competitors, gscData || null);
+    const sealedAudit = sealReport(fullReport);
+    const maskedAudit = maskAuditReport(fullReport);
+
+    return res.status(200).json({
+      audit: {
+        ...maskedAudit,
+        sealedAudit,
+      },
+      locked: true,
+      priceInr: AUDIT_PRICE_INR,
+    });
   } catch (err) {
     return res.status(400).json({
       error: err.message || 'Failed to run live page audit',
