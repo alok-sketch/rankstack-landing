@@ -152,7 +152,7 @@ export function AppPage({ initialAudit }) {
             />
           </div>
 
-          <div className="space-y-6 lg:col-span-9">
+          <div className="min-w-0 space-y-6 lg:col-span-9">
             <LiveAuditRunner
               initialYourUrl={initialYourUrl}
               initialCompetitorUrl={initialCompetitorUrl}
