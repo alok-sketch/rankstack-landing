@@ -1,0 +1,23 @@
+# Robots configuration for RankStack (SEO & GEO Engine)
+# Allows traditional search engines and AI search/citation bots cleanly (RFC 9309 compliant).
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: *
+Allow: /
+
+Sitemap: /sitemap.xml
+
