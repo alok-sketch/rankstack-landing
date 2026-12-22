@@ -17,7 +17,7 @@ export function Footer() {
           </div>
 
           {/* Link columns */}
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-7">
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 md:col-span-7">
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#18181B]">
                 Product
@@ -34,13 +34,36 @@ export function Footer() {
                   </Link>
                 </li>
                 <li>
+                  <Link to="/pricing" className="transition-colors hover:text-[#18181B]">
+                    Pricing
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#18181B]">
+                Guides
+              </h3>
+              <ul className="mt-3.5 space-y-2.5 text-sm text-[#52525B]">
+                <li>
                   <Link to="/seo-geo" className="transition-colors hover:text-[#18181B]">
                     SEO &amp; GEO guide
                   </Link>
                 </li>
                 <li>
-                  <Link to="/pricing" className="transition-colors hover:text-[#18181B]">
-                    Pricing
+                  <Link to="/visibility-guide" className="transition-colors hover:text-[#18181B]">
+                    Be visible online
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/seo-checklist" className="transition-colors hover:text-[#18181B]">
+                    SEO &amp; GEO checklist
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/ai-crawlers" className="transition-colors hover:text-[#18181B]">
+                    AI crawlers guide
                   </Link>
                 </li>
               </ul>

@@ -12,6 +12,9 @@ import { AboutPage } from './pages/AboutPage';
 import { ContactPage } from './pages/ContactPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { TermsPage } from './pages/TermsPage';
+import { VisibilityGuidePage } from './pages/VisibilityGuidePage';
+import { SeoChecklistPage } from './pages/SeoChecklistPage';
+import { AiCrawlersPage } from './pages/AiCrawlersPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 function AppShell() {
@@ -61,6 +64,12 @@ function AppShell() {
         return <SampleReportPage onRunAuditClick={() => navigate('/app')} />;
       case '/seo-geo':
         return <SeoGeoPage onRunAuditClick={() => navigate('/app')} />;
+      case '/visibility-guide':
+        return <VisibilityGuidePage onRunAuditClick={() => navigate('/app')} />;
+      case '/seo-checklist':
+        return <SeoChecklistPage onRunAuditClick={() => navigate('/app')} />;
+      case '/ai-crawlers':
+        return <AiCrawlersPage onRunAuditClick={() => navigate('/app')} />;
       case '/pricing':
         return <PricingPage onRunAuditClick={() => navigate('/app')} />;
       case '/about':

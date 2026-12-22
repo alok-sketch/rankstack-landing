@@ -1,6 +1,7 @@
 import { CheckCircle2, Search, Sparkles, Bot, FileCode2, ArrowRight } from 'lucide-react';
 import { usePageMeta } from '../lib/usePageMeta';
 import { Link } from '../lib/router';
+import { Breadcrumbs } from '../components/Breadcrumbs';
 
 const COMPARISON_ROWS = [
   {
@@ -46,6 +47,12 @@ export function SeoGeoPage({ onRunAuditClick }) {
   return (
     <section className="py-12 sm:py-16">
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+        <Breadcrumbs
+          items={[
+            { label: 'Home', to: '/' },
+            { label: 'SEO & GEO Guide' },
+          ]}
+        />
         <div className="max-w-3xl">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#EE8137]/25 bg-[#FFF3EB] px-3 py-1 text-xs font-semibold text-[#18181B]">
             <Sparkles className="h-3.5 w-3.5 text-[#EE8137]" />
@@ -158,6 +165,54 @@ export function SeoGeoPage({ onRunAuditClick }) {
               </div>
             ))}
           </div>
+        </div>
+
+        {/* Topic Cluster Links */}
+        <div className="mt-12 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <Link
+            to="/visibility-guide"
+            className="card-hover rounded-2xl border border-[#EAE6E1] bg-white p-5 transition-colors hover:border-[#EE8137]"
+          >
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D96B22]">
+              Pillar Guide
+            </span>
+            <h3 className="mt-1.5 text-base font-bold text-[#18181B]">
+              How to be visible online →
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+              Four practical pillars to get discovered across Google Search and AI engines.
+            </p>
+          </Link>
+
+          <Link
+            to="/seo-checklist"
+            className="card-hover rounded-2xl border border-[#EAE6E1] bg-white p-5 transition-colors hover:border-[#EE8137]"
+          >
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D96B22]">
+              Actionable List
+            </span>
+            <h3 className="mt-1.5 text-base font-bold text-[#18181B]">
+              Technical SEO &amp; GEO checklist →
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+              12 concrete benchmarks for HTML rendering, schema, metadata, and passage clarity.
+            </p>
+          </Link>
+
+          <Link
+            to="/ai-crawlers"
+            className="card-hover rounded-2xl border border-[#EAE6E1] bg-white p-5 transition-colors hover:border-[#EE8137]"
+          >
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#D96B22]">
+              Bot Reference
+            </span>
+            <h3 className="mt-1.5 text-base font-bold text-[#18181B]">
+              AI crawlers &amp; robots.txt →
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-[#52525B]">
+              Separate search citation bots from training bots without RFC 9309 mistakes.
+            </p>
+          </Link>
         </div>
 
         {/* CTA Banner */}

@@ -1,5 +1,6 @@
-import { Search, Sparkles, Check } from 'lucide-react';
+import { Search, Sparkles, Check, ArrowRight } from 'lucide-react';
 import { Reveal } from './Reveal';
+import { Link } from '../lib/router';
 
 export function SeoGeoSection() {
   return (
@@ -91,9 +92,22 @@ export function SeoGeoSection() {
         </div>
 
         <Reveal delay={120}>
-          <p className="mt-7 text-center text-sm font-medium text-[#52525B]">
-            <span className="font-semibold text-[#18181B]">The two overlap heavily:</span> clear structure, complete answers, and clean structured data lift both search rankings and AI citations.
-          </p>
+          <div className="mt-7 text-center">
+            <p className="text-sm font-medium text-[#52525B]">
+              <span className="font-semibold text-[#18181B]">The two overlap heavily:</span> clear structure, complete answers, and clean structured data lift both search rankings and AI citations.
+            </p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs font-semibold text-[#D96B22]">
+              <Link to="/seo-geo" className="inline-flex items-center gap-1 hover:underline">
+                Read SEO &amp; GEO guide <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link to="/visibility-guide" className="inline-flex items-center gap-1 hover:underline">
+                How to be visible online <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link to="/ai-crawlers" className="inline-flex items-center gap-1 hover:underline">
+                AI crawler rules <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
         </Reveal>
       </div>
     </section>

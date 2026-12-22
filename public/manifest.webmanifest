@@ -1,0 +1,16 @@
+{
+  "name": "RankStack — SEO & GEO Engine",
+  "short_name": "RankStack",
+  "description": "Compare your page against competitors across SEO and AI search (GEO) and get a prioritised fix list.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#EE8137",
+  "icons": [
+    {
+      "src": "/brand-icon.png",
+      "sizes": "782x782",
+      "type": "image/png"
+    }
+  ]
+}
